@@ -2,7 +2,7 @@
   "name": "@tutors-ai/core",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "Framework-free domain, ports and use cases for the Tutors AI platform. Zero runtime dependencies.",
   "exports": {

@@ -2,7 +2,7 @@
   "name": "@tutors-ai/evaluation",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "The evaluation harness: runs golden sets through a running inference API, judges them and reports drift.",
   "exports": {

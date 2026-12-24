@@ -1,0 +1,12 @@
+# The paths where a person's judgement is the thing being recorded (docs/adr/0010), or where a
+# change could switch off a gate. Everything else stays behind `pnpm check` and CI alone.
+# Level policies and golden sets belong to lecturers: add each one here as they take them on.
+
+/packages/contract/src/policies/   @lgriffin
+/packages/contract/golden/         @lgriffin
+
+/.github/                          @lgriffin
+/scripts/                          @lgriffin
+/mutation-baseline.json            @lgriffin
+/packages/adapters/ollama/test/faults/known-gaps.json @lgriffin
+/infra/ci/                         @lgriffin

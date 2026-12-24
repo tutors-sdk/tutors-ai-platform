@@ -2,7 +2,7 @@
   "name": "@tutors-ai/adapter-course-content",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "CourseContent adapter over a Tutors course export: chunking and lexical ranking.",
   "exports": {

@@ -2,7 +2,7 @@
   "name": "@tutors-ai/app-insights-worker",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "Composition root for the batch path: ExplainLabInsights and RecommendInterventions over stored evidence, run on a schedule.",
   "scripts": {

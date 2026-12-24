@@ -2,7 +2,7 @@
   "name": "@tutors-ai/adapter-postgres",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "EvidenceStore and LearnerMemory adapters over PostgreSQL, with scope and retention enforced in SQL.",
   "exports": {

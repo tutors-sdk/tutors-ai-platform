@@ -2,7 +2,7 @@
   "name": "@tutors-ai/adapter-resilience",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "Resilience around a driven port: circuit breaker, bounded retry with jittered backoff and a bulkhead for the LanguageModel.",
   "exports": {
