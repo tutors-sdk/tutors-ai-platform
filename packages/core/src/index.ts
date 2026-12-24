@@ -1,19 +1,24 @@
 export * from './domain/assistance.ts';
+export * from './domain/bound.ts';
 export * from './domain/capability.ts';
+export * from './domain/course-policy.ts';
 export * from './domain/errors.ts';
 export * from './domain/evidence.ts';
 export type * from './domain/governance.ts';
 export * from './domain/learner.ts';
 export * from './domain/material.ts';
 export * from './domain/memory.ts';
+export * from './domain/place.ts';
 export * from './domain/policy.ts';
 export * from './domain/retention.ts';
+export * from './domain/solution-check.ts';
 export type * from './domain/tool-audit.ts';
 export * from './domain/tool-schema.ts';
 export * from './domain/tools.ts';
 
 export type * from './ports/driven/clock.ts';
 export type * from './ports/driven/course-content.ts';
+export type * from './ports/driven/course-policy.ts';
 export type * from './ports/driven/decision-log.ts';
 export type * from './ports/driven/evidence-store.ts';
 export type * from './ports/driven/governed-memory.ts';

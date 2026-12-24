@@ -7,15 +7,15 @@ export interface InsightStoreSubject {
 }
 
 const insight: Insight = {
-  id: 'stalled-step:course-1:lab-1:02',
-  type: 'stalled-step',
+  id: 'step-hotspot:course-1:/lab/course-1/topic-1/lab-1:02',
+  type: 'step-hotspot',
   courseId: 'course-1',
-  labId: 'lab-1',
+  route: '/lab/course-1/topic-1/lab-1',
   stepId: '02',
-  claim: '6 of 10 learners stopped at step 02 of lab-1',
+  claim: '6 of the 10 learners who asked for help were at step 02',
   producedBy: 'rule',
-  evidence: { sequences: [1, 2, 3, 4, 5, 6], learners: 6, byType: { 'step-reached': 6 } },
-  reasoning: '60% of learners got no further than 02.',
+  evidence: { sequences: [1, 2, 3, 4, 5, 6], learners: 6, byType: { 'assistance-requested': 6 } },
+  reasoning: '60% of the askers asked at this step.',
 };
 
 function aRun(courseId: string, minute: number, claim = insight.claim): InsightRun {

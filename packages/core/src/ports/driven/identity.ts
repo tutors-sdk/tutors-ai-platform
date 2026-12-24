@@ -1,15 +1,14 @@
-import type { CapabilityLevelId } from '../../domain/capability.ts';
+/** What a host may ask this platform to do. */
+export type HostOperation = 'assist' | 'evidence' | 'retention' | 'insights';
 
-export type Role = 'student' | 'lecturer' | 'evaluator';
-
-export interface Principal {
-  readonly subject: string;
-  readonly roles: readonly Role[];
-  readonly level?: CapabilityLevelId;
+/** An application that has signed its own people in, e.g. the Tutors reader's server. */
+export interface Host {
+  readonly id: string;
+  readonly operations: readonly HostOperation[];
 }
 
-/** Driven port: token validation and role resolution. */
+/** Driven port: authentication of the hosts that call the platform (docs/adr/0011). */
 export interface Identity {
-  /** The principal for a valid token, or null when the token is invalid, expired or wrongly scoped. */
-  verify(token: string): Promise<Principal | null>;
+  /** The host a token belongs to, or null when it is empty, unknown or expired. */
+  verify(token: string): Promise<Host | null>;
 }

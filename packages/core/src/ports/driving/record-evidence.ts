@@ -1,6 +1,6 @@
 import type { NewEvidence, RecordedEvidence } from '../../domain/evidence.ts';
 
-/** Driving port: append learning evidence. */
+/** Driving port: append what a host observed about the AI's use. */
 export interface RecordEvidence {
   record(evidence: NewEvidence): Promise<RecordedEvidence>;
 }

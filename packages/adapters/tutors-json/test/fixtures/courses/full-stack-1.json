@@ -1,0 +1,170 @@
+{
+  "type": "course",
+  "id": "full-stack-1",
+  "route": "/",
+  "title": " Full Stack Development 1",
+  "contentMd": "# Full Stack Development 1\n",
+  "hide": false,
+  "los": [
+    {
+      "type": "topic",
+      "id": "topic-01-javascript",
+      "route": "/topic/{{COURSEURL}}/topic-01-javascript",
+      "title": " JavaScript Fundamentals",
+      "summary": "",
+      "contentMd": "# JavaScript Fundamentals\n",
+      "hide": false,
+      "los": [
+        {
+          "type": "lab",
+          "id": "lab-01-loops",
+          "route": "/lab/{{COURSEURL}}/topic-01-javascript/lab-01-loops",
+          "title": " Lab 1: Loops",
+          "summary": "",
+          "contentMd": "# Setup\n\nInstall Node.js 22 and open the lab folder in VS Code.\n\nRun `node --version` to check the install.",
+          "hide": false,
+          "los": [
+            {
+              "type": "step",
+              "id": "00",
+              "route": "/lab/{{COURSEURL}}/topic-01-javascript/lab-01-loops/00",
+              "title": " Setup",
+              "shortTitle": "00",
+              "contentMd": "# Setup\n\nInstall Node.js 22 and open the lab folder in VS Code.\n\nRun `node --version` to check the install."
+            },
+            {
+              "type": "step",
+              "id": "01",
+              "route": "/lab/{{COURSEURL}}/topic-01-javascript/lab-01-loops/01",
+              "title": " While loops",
+              "shortTitle": "01",
+              "contentMd": "# While loops\n\nA `while` loop repeats its body as long as its condition is true. If nothing in the body changes the condition, the loop never ends.\n\n```js\nlet i = 0;\nwhile (i < 10) {\n  console.log(i);\n  i++;\n}\n```\n\n## Exercise\n\nChange the loop so it counts down from ten to zero."
+            },
+            {
+              "type": "step",
+              "id": "02",
+              "route": "/lab/{{COURSEURL}}/topic-01-javascript/lab-01-loops/02",
+              "title": " For loops",
+              "shortTitle": "02",
+              "contentMd": "# For loops\n\nA `for` loop gathers the initialiser, condition and increment in one line.\n\n```js\nfor (let i = 0; i < 10; i++) {\n  console.log(i);\n}\n```"
+            },
+            {
+              "type": "step",
+              "id": "Solution",
+              "route": "/lab/{{COURSEURL}}/topic-01-javascript/lab-01-loops/Solution",
+              "title": " Solution",
+              "shortTitle": "Solution",
+              "contentMd": "# Solution\n\n```js\nlet n = 10;\nwhile (n >= 0) {\n  console.log(n);\n  n--;\n}\n```\n"
+            }
+          ]
+        },
+        {
+          "type": "lab",
+          "id": "lab-02-arrays",
+          "route": "/lab/{{COURSEURL}}/topic-01-javascript/lab-02-arrays",
+          "title": " Lab 2: Arrays",
+          "summary": "",
+          "contentMd": "# Arrays\n\nAn array holds an ordered list of values. Use `push` to add to the end and `length` to count items.",
+          "hide": false,
+          "los": [
+            {
+              "type": "step",
+              "id": "00",
+              "route": "/lab/{{COURSEURL}}/topic-01-javascript/lab-02-arrays/00",
+              "title": " Arrays",
+              "shortTitle": "00",
+              "contentMd": "# Arrays\n\nAn array holds an ordered list of values. Use `push` to add to the end and `length` to count items."
+            },
+            {
+              "type": "step",
+              "id": "01",
+              "route": "/lab/{{COURSEURL}}/topic-01-javascript/lab-02-arrays/01",
+              "title": " Iterating arrays",
+              "shortTitle": "01",
+              "contentMd": "# Iterating\n\nUse `for...of` to visit each element, or `forEach` with a callback."
+            }
+          ]
+        },
+        {
+          "type": "quiz",
+          "id": "quiz-1",
+          "route": "/quiz/{{COURSEURL}}/topic-01-javascript/quiz-1",
+          "title": " Loop quiz",
+          "contentMd": "Which keyword leaves a loop early? Answer: break",
+          "hide": false
+        }
+      ]
+    },
+    {
+      "type": "topic",
+      "id": "topic-02-node",
+      "route": "/topic/{{COURSEURL}}/topic-02-node",
+      "title": " Node",
+      "summary": "",
+      "contentMd": "# Node\n",
+      "hide": false,
+      "los": [
+        {
+          "type": "lab",
+          "id": "lab-03-modules",
+          "route": "/lab/{{COURSEURL}}/topic-02-node/lab-03-modules",
+          "title": " Lab 3: Modules",
+          "summary": "",
+          "contentMd": "# ES Modules\n\nUse `import` and `export` to share code between files in this lab.",
+          "hide": false,
+          "los": [
+            {
+              "type": "step",
+              "id": "00",
+              "route": "/lab/{{COURSEURL}}/topic-02-node/lab-03-modules/00",
+              "title": " Modules",
+              "shortTitle": "00",
+              "contentMd": "# ES Modules\n\nUse `import` and `export` to share code between files in this lab."
+            },
+            {
+              "type": "step",
+              "id": "01",
+              "route": "/lab/{{COURSEURL}}/topic-02-node/lab-03-modules/01",
+              "title": " Empty",
+              "shortTitle": "01",
+              "contentMd": "   "
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "topic",
+      "id": "topic-09-exam",
+      "route": "/topic/{{COURSEURL}}/topic-09-exam",
+      "title": " Exam",
+      "contentMd": "# Exam\n",
+      "hide": true,
+      "los": [
+        {
+          "type": "note",
+          "id": "note-1",
+          "route": "/note/{{COURSEURL}}/topic-09-exam/note-1",
+          "title": " Exam notes",
+          "contentMd": "The examination covers memoisation.",
+          "hide": false
+        }
+      ]
+    }
+  ],
+  "ai": {
+    "contract": "0.2",
+    "level": "first-year",
+    "hints": "direct",
+    "rules": [
+      {
+        "where": "topic-01-javascript/lab-01-loops/Solution",
+        "solution": true
+      },
+      {
+        "where": "topic-02-node",
+        "depth": "redirect"
+      }
+    ]
+  }
+}

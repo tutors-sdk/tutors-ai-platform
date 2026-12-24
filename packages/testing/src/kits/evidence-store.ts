@@ -8,11 +8,11 @@ export interface EvidenceStoreSubject {
 
 export function anEvidence(overrides: Partial<NewEvidence> = {}): NewEvidence {
   return {
-    type: 'lab-opened',
+    type: 'assistance-requested',
     learnerId: 'learner-1',
     sessionId: 'session-1',
     courseId: 'course-1',
-    labId: 'lab-1',
+    route: '/lab/course-1/topic-1/lab-1',
     observedAt: new Date('2026-10-15T09:00:00Z'),
     source: 'tutors-reader',
     confidence: 1,
@@ -27,7 +27,7 @@ export function evidenceStoreContract(name: string, subject: EvidenceStoreSubjec
     it('ES-001 assigns strictly increasing sequence numbers on append', async () => {
       const store = await subject.store();
       const a = await store.append(anEvidence());
-      const b = await store.append(anEvidence({ type: 'step-reached', stepId: 's1' }));
+      const b = await store.append(anEvidence({ type: 'assistance-rated', stepId: 's1' }));
       expect(b.sequence).toBeGreaterThan(a.sequence);
     });
 
@@ -35,7 +35,7 @@ export function evidenceStoreContract(name: string, subject: EvidenceStoreSubjec
       const store = await subject.store();
       const input = [
         anEvidence(),
-        anEvidence({ type: 'step-reached', stepId: 's2', confidence: 0.5 }),
+        anEvidence({ type: 'assistance-rated', stepId: 's2', confidence: 0.5 }),
         anEvidence({ type: 'assistance-given', depth: 'hint', detail: { policyVersion: '0.1.0' } }),
       ];
       for (const e of input) await store.append(e);
@@ -45,15 +45,15 @@ export function evidenceStoreContract(name: string, subject: EvidenceStoreSubjec
       read.forEach((r, i) => expect(r).toMatchObject(input[i] as object));
     });
 
-    it('ES-003 filters by course, learner, lab and sequence', async () => {
+    it('ES-003 filters by course, learner, route and sequence', async () => {
       const store = await subject.store();
       await store.append(anEvidence());
       const second = await store.append(anEvidence({ learnerId: 'learner-2' }));
-      await store.append(anEvidence({ labId: 'lab-2' }));
+      await store.append(anEvidence({ route: '/lab/course-1/topic-1/lab-2' }));
       await store.append(anEvidence({ courseId: 'course-2' }));
       expect(await store.read({ courseId: 'course-1' })).toHaveLength(3);
       expect(await store.read({ courseId: 'course-1', learnerId: 'learner-2' })).toHaveLength(1);
-      expect(await store.read({ courseId: 'course-1', labId: 'lab-2' })).toHaveLength(1);
+      expect(await store.read({ courseId: 'course-1', route: '/lab/course-1/topic-1/lab-2' })).toHaveLength(1);
       expect(await store.read({ courseId: 'course-1', afterSequence: second.sequence })).toHaveLength(1);
       expect(await store.read({ courseId: 'course-3' })).toEqual([]);
     });
@@ -62,7 +62,7 @@ export function evidenceStoreContract(name: string, subject: EvidenceStoreSubjec
       const store = await subject.store();
       await store.append(anEvidence());
       const before = await store.read({ courseId: 'course-1' });
-      await store.append(anEvidence({ type: 'step-reached' }));
+      await store.append(anEvidence({ type: 'assistance-rated' }));
       const after = await store.read({ courseId: 'course-1' });
       expect(after.slice(0, before.length)).toEqual(before);
     });
@@ -98,6 +98,13 @@ export function evidenceStoreContract(name: string, subject: EvidenceStoreSubjec
       await store.append(anEvidence({ learnerId: 'learner-2' }));
       expect(await store.expire({ kind: 'learner', learnerId: 'learner-1' })).toBe(2);
       expect((await store.read({ courseId: 'course-1' })).map((r) => r.learnerId)).toEqual(['learner-2']);
+    });
+
+    it('ES-008 names each course it holds evidence for, once and in order', async () => {
+      const store = await subject.store();
+      expect(await store.courses()).toEqual([]);
+      for (const courseId of ['course-2', 'course-1', 'course-2']) await store.append(anEvidence({ courseId }));
+      expect(await store.courses()).toEqual(['course-1', 'course-2']);
     });
   });
 }

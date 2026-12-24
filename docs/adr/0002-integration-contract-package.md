@@ -9,7 +9,7 @@ scopes, evidence types and policies, and must be able to change them deliberatel
 
 ## Decision
 
-A contract package (working name `@tutors/ai-contract`) holds the schemas, the capability levels,
+A contract package (working name `@tutors/ai-contract`; since ADR 0009, `@tutors-ai/contract`) holds the schemas, the capability levels,
 `MemoryScope`, evidence types, the pedagogical policies and the golden sets. Both repositories pin
 it by version; every change runs the contract suite on both sides before merge.
 

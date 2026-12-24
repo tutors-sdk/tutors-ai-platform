@@ -7,8 +7,7 @@
  * files under spec/ in the same pull request.
  */
 import type { AssistanceDepth, MemoryScope } from './capability.ts';
-import type { LearnerContext } from './learner.ts';
-import type { Role } from '../ports/driven/identity.ts';
+import type { LearnerContext, Role } from './learner.ts';
 
 /** What the learner is doing when the decision is taken. */
 export type ActivityType = 'lecture' | 'lab' | 'assessment';
@@ -25,6 +24,14 @@ export interface Consent {
   readonly share: boolean;
   /** Opt-in conversation extraction (the stretch goal). */
   readonly extract: boolean;
+}
+
+/** The inputs a host may assert with a request, for governed memory to decide on. */
+export interface TrustedInputs {
+  readonly activity?: ActivityType;
+  readonly assessment?: AssessmentStatus;
+  readonly cohortId?: string;
+  readonly consent?: Consent;
 }
 
 /**

@@ -107,6 +107,13 @@ const MIGRATIONS: readonly { readonly id: string; readonly up: (s: string) => st
         for each row execute function ${s}.tool_calls_append_only();
     `,
   },
+  {
+    id: '005-evidence-by-route',
+    up: (s) => `
+      -- Evidence is keyed by the learning object's route, as the monorepo's insights are (docs/adr/0012).
+      alter table ${s}.evidence rename column lab_id to route;
+    `,
+  },
 ];
 
 /** Applies any migrations not yet recorded in `<schema>.schema_migrations`. Safe to run on every start. */

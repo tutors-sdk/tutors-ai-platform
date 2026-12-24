@@ -1,4 +1,3 @@
-import { loadCourseExports } from '@tutors-ai/adapter-course-content';
 import { startOtel } from '@tutors-ai/adapter-otel';
 import { migrate, PostgresEvidenceStore, PostgresInsightStore } from '@tutors-ai/adapter-postgres';
 import { SystemClock } from '@tutors-ai/adapter-system';
@@ -15,10 +14,11 @@ pool.on('error', (error) => log({ msg: 'idle PostgreSQL client failed', error: e
 const otel = config.otelEndpoint === undefined ? undefined : startOtel({ endpoint: config.otelEndpoint, serviceName: 'tutors-ai-insights-worker' });
 try {
   await migrate(pool, config.pgSchema);
-  const courseIds = config.courseIds ?? (await loadCourseExports(config.courseExportDir)).map((c) => c.id);
   const clock = new SystemClock();
+  const evidence = new PostgresEvidenceStore(pool, clock, config.pgSchema);
+  const courseIds = config.courseIds ?? (await evidence.courses());
   const result = await runInsights(courseIds, {
-    evidence: new PostgresEvidenceStore(pool, clock, config.pgSchema),
+    evidence,
     store: new PostgresInsightStore(pool, config.pgSchema),
     clock,
     thresholds: config.thresholds,

@@ -31,9 +31,9 @@ COPY --from=build /src/apps/inference-api/dist/main.mjs ./main.mjs
 COPY --from=build /src/apps/inference-api/dist/tools.mjs ./tools.mjs
 COPY --from=build /src/LICENSE ./
 ENV NODE_ENV=production \
-    PORT=8080 \
-    COURSE_EXPORT_DIR=/course-exports
+    PORT=8080
 EXPOSE 8080
+# Courses are read from where they are published, unless COURSE_DIR names a folder of them.
 # Telemetry is off unless OTEL_EXPORTER_OTLP_ENDPOINT names an OTLP/HTTP collector.
 # Runs as the image's non-root user; OpenShift assigns an arbitrary UID, which needs no write access here.
 USER 1001

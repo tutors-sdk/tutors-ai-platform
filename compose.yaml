@@ -2,8 +2,9 @@
 # Works with `docker compose` and `podman compose`. Start it with scripts/dev-up.sh, which pulls
 # the model and records its digest in .env; after that a plain `compose up -d` is enough.
 #
-# Local only: the password below is not a secret and nothing here is for real learners. Course
-# content is the synthetic fixtures; staging and production run from infra/openshift.
+# Local only: the password below is not a secret and nothing here is for real learners. The one
+# host token is `tutors-local`. Courses are the synthetic fixtures; staging and production run from
+# infra/openshift.
 
 name: tutors-ai
 
@@ -79,7 +80,10 @@ services:
       # Written to .env by scripts/dev-up.sh; the API refuses to start without a real digest.
       OLLAMA_DIGEST: ${OLLAMA_DIGEST:-}
       PG_URL: postgres://tutors:tutors-local@postgres:5432/tutors_ai
-      COURSE_EXPORT_DIR: /course-exports
+      # The SHA-256 of `tutors-local`, the token every script here sends (ADR 0011).
+      HOST_TOKENS: '[{"host": "local", "sha256": "aada607bf705ca7c585c0316902c7669d3fc1de99a5e1daf7d52378f48c7258b", "operations": ["assist", "evidence", "retention", "insights"]}]'
+      # Without it courses are read from where they are published.
+      COURSE_DIR: /courses
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       EVIDENCE_SOURCE: inference-api
       # A CPU model on a laptop is slow; the cluster default is 30s.
@@ -96,7 +100,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      - ./packages/adapters/course-content/test/fixtures:/course-exports:ro,z
+      - ./packages/adapters/tutors-json/test/fixtures/courses:/courses:ro,z
     # The same lock-down the cluster applies.
     read_only: true
     tmpfs:
@@ -121,11 +125,7 @@ services:
     image: ${IMAGE_REGISTRY:-quay.io/tutors-sdk}/tutors-ai-insights-worker:${IMAGE_TAG:-dev}
     environment:
       PG_URL: postgres://tutors:tutors-local@postgres:5432/tutors_ai
-      COURSE_EXPORT_DIR: /course-exports
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
-      EVIDENCE_SOURCE: insights-worker
-    volumes:
-      - ./packages/adapters/course-content/test/fixtures:/course-exports:ro,z
     read_only: true
     tmpfs:
       - /tmp

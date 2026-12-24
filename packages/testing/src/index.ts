@@ -1,6 +1,7 @@
 export * from './builders/index.ts';
 export * from './fakes/clock.ts';
 export * from './fakes/course-content.ts';
+export * from './fakes/course-policy.ts';
 export * from './fakes/evidence-store.ts';
 export * from './fakes/identity.ts';
 export * from './fakes/language-model.ts';
@@ -8,7 +9,9 @@ export * from './fakes/learner-memory.ts';
 export * from './fakes/policy-provider.ts';
 export * from './fakes/telemetry.ts';
 export * from './kits/course-content.ts';
+export * from './kits/course-policy.ts';
 export * from './kits/evidence-store.ts';
+export * from './kits/identity.ts';
 export * from './kits/language-model.ts';
 export * from './kits/learner-memory.ts';
 export * from './kits/policy-provider.ts';

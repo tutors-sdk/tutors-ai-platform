@@ -41,9 +41,6 @@ importers:
 
   apps/inference-api:
     dependencies:
-      '@tutors-ai/adapter-course-content':
-        specifier: workspace:*
-        version: link:../../packages/adapters/course-content
       '@tutors-ai/adapter-mcp':
         specifier: workspace:*
         version: link:../../packages/adapters/mcp
@@ -62,6 +59,9 @@ importers:
       '@tutors-ai/adapter-system':
         specifier: workspace:*
         version: link:../../packages/adapters/system
+      '@tutors-ai/adapter-tutors-json':
+        specifier: workspace:*
+        version: link:../../packages/adapters/tutors-json
       '@tutors-ai/contract':
         specifier: workspace:*
         version: link:../../packages/contract
@@ -87,9 +87,6 @@ importers:
 
   apps/insights-worker:
     dependencies:
-      '@tutors-ai/adapter-course-content':
-        specifier: workspace:*
-        version: link:../../packages/adapters/course-content
       '@tutors-ai/adapter-otel':
         specifier: workspace:*
         version: link:../../packages/adapters/otel
@@ -134,16 +131,6 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
-
-  packages/adapters/course-content:
-    dependencies:
-      '@tutors-ai/core':
-        specifier: workspace:*
-        version: link:../../core
-    devDependencies:
-      '@tutors-ai/testing':
-        specifier: workspace:*
-        version: link:../../testing
 
   packages/adapters/mcp:
     dependencies:
@@ -245,6 +232,19 @@ importers:
         specifier: workspace:*
         version: link:../../core
     devDependencies:
+      '@tutors-ai/testing':
+        specifier: workspace:*
+        version: link:../../testing
+
+  packages/adapters/tutors-json:
+    dependencies:
+      '@tutors-ai/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@tutors-ai/contract':
+        specifier: workspace:*
+        version: link:../../contract
       '@tutors-ai/testing':
         specifier: workspace:*
         version: link:../../testing

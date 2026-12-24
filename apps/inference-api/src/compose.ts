@@ -1,14 +1,15 @@
-import { CourseExportContent, loadCourseExports } from '@tutors-ai/adapter-course-content';
 import { McpToolHost } from '@tutors-ai/adapter-mcp';
 import { OllamaLanguageModel } from '@tutors-ai/adapter-ollama';
 import { ResilientLanguageModel, ResilientToolHost, type ResilienceEvent, type ToolHostResilienceEvent } from '@tutors-ai/adapter-resilience';
 import { startOtel } from '@tutors-ai/adapter-otel';
 import { migrate, PostgresEvidenceStore, PostgresInsightStore, PostgresLearnerMemory, PostgresToolAudit, type SqlClient } from '@tutors-ai/adapter-postgres';
-import { SystemClock } from '@tutors-ai/adapter-system';
+import { deadline, SystemClock } from '@tutors-ai/adapter-system';
 import { ContractPolicyProvider } from '@tutors-ai/contract';
 import { ApplyRetentionService, AssistStudentService, NO_TELEMETRY, RecordEvidenceService, ToolHarness, type Clock, type Telemetry } from '@tutors-ai/core';
 import pg from 'pg';
 import type { Config } from './config.ts';
+import { composeCourses } from './courses.ts';
+import { ConfiguredHosts } from './hosts.ts';
 import type { Services } from './http.ts';
 
 export interface Composed {
@@ -85,9 +86,11 @@ export async function compose(config: Config): Promise<Composed> {
     const memory = new PostgresLearnerMemory(pool, config.pgSchema);
     const telemetry = otel?.telemetry ?? NO_TELEMETRY;
     const tools = composeTools(config, { sql: pool, clock, telemetry, source: config.evidenceSource });
+    const courses = composeCourses(config, clock, deadline);
     const assist = new AssistStudentService({
       policies: new ContractPolicyProvider(),
-      content: new CourseExportContent(await loadCourseExports(config.courseExportDir)),
+      courses,
+      content: courses,
       model: new ResilientLanguageModel(new OllamaLanguageModel(config.ollama), config.modelResilience, { observe: (e) => logResilience(e) }),
       memory,
       evidence,
@@ -98,6 +101,7 @@ export async function compose(config: Config): Promise<Composed> {
     return {
       tools,
       services: {
+        identity: new ConfiguredHosts(config.hosts, clock),
         assist,
         evidence: new RecordEvidenceService({ evidence, clock, maxClockSkewMs: config.maxClockSkewMs }),
         retention: new ApplyRetentionService({ evidence, memory }),

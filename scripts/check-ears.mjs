@@ -87,7 +87,7 @@ for (const { path, meta, requirements } of specs.values()) {
 
 // 3. Traceability for implemented specs.
 const testSources = [
-  ...walk(join(root, 'packages'), (p) => p.endsWith('.test.ts')),
+  ...['packages', 'apps'].flatMap((dir) => walk(join(root, dir), (p) => p.endsWith('.test.ts'))),
   ...walk(join(root, 'packages/testing/src/kits'), (p) => p.endsWith('.ts')),
 ].map((p) => readFileSync(p, 'utf8'));
 const testNames = testSources.flatMap((src) => [...src.matchAll(/\bit\(\s*(['"`])(.+?)\1/g)].map((m) => m[2]));

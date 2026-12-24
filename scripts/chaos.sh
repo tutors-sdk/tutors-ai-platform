@@ -16,16 +16,18 @@ if [ -z "${COMPOSE:-}" ]; then
   if docker compose version >/dev/null 2>&1; then COMPOSE="docker compose"; else COMPOSE="podman compose"; fi
 fi
 API=http://127.0.0.1:8080
+AUTH='authorization: Bearer tutors-local' # the token compose.yaml lists
 failures=${MODEL_CIRCUIT_FAILURES:-5}
 reset_ms=${MODEL_CIRCUIT_RESET_MS:-30000}
 
 fail() { echo "CHAOS FAILED: $*" >&2; $COMPOSE logs --no-color --tail 80 inference-api >&2; exit 1; }
 
 assist() {
-  curl -s --max-time 180 -o assist.json -w '%{http_code} %{time_total}\n' "$API/v0/assist" -H 'content-type: application/json' -d '{
-    "contractVersion": "0.1.0",
-    "learner": {"learnerId": "chaos-learner", "sessionId": "chaos-session", "courseId": "full-stack-1",
-                "labId": "lab-01-loops", "level": "first-year", "memory": {"kind": "session", "sharing": "private"}},
+  curl -s --max-time 180 -o assist.json -w '%{http_code} %{time_total}\n' "$API/v0/assist" -H "$AUTH" -H 'content-type: application/json' -d '{
+    "contractVersion": "0.2",
+    "learner": {"learnerId": "chaos-learner", "role": "student", "sessionId": "chaos-session"},
+    "place": {"courseId": "full-stack-1", "route": "/lab/full-stack-1/topic-01-javascript/lab-01-loops", "stepId": "01"},
+    "lockedRoutes": [],
     "question": "Why does my while loop never end?"
   }'
 }
@@ -73,9 +75,9 @@ for _ in $(seq 1 60); do
 done
 [ "$code" = 200 ] || fail "/readyz did not recover after PostgreSQL restarted (last $code)"
 [ "$(api_restarts)" = "$before" ] || fail "the API process restarted or stopped (was '$before', now '$(api_restarts)')"
-evidence=$(curl -s -o /dev/null -w '%{http_code}' "$API/v0/evidence" -H 'content-type: application/json' -d "{
-  \"contractVersion\": \"0.1.0\", \"type\": \"lab-opened\", \"learnerId\": \"chaos-learner\", \"sessionId\": \"chaos-session\",
-  \"courseId\": \"full-stack-1\", \"observedAt\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\", \"source\": \"chaos\", \"confidence\": 1, \"retention\": \"session\"
+evidence=$(curl -s -o /dev/null -w '%{http_code}' "$API/v0/evidence" -H "$AUTH" -H 'content-type: application/json' -d "{
+  \"contractVersion\": \"0.2\", \"type\": \"assistance-rated\", \"helped\": true, \"learnerId\": \"chaos-learner\", \"sessionId\": \"chaos-session\",
+  \"place\": {\"courseId\": \"full-stack-1\"}, \"observedAt\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\", \"retention\": \"session\"
 }")
 [ "$evidence" = 201 ] || fail "evidence answered HTTP $evidence after PostgreSQL came back"
 echo "API survived the restart; /readyz is 200 and evidence is recorded"

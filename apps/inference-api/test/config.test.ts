@@ -7,7 +7,7 @@ const env = {
   OLLAMA_MODEL: 'qwen2.5:0.5b',
   OLLAMA_DIGEST: 'a'.repeat(64),
   PG_URL: 'postgres://u:p@db:5432/tutors',
-  COURSE_EXPORT_DIR: '/data/courses',
+  HOST_TOKENS: JSON.stringify([{ host: 'reader', sha256: 'b'.repeat(64), operations: ['assist', 'evidence'] }]),
 };
 
 describe('readConfig', () => {
@@ -19,7 +19,8 @@ describe('readConfig', () => {
       pgSchema: 'public',
       pgConnectTimeoutMs: 5_000,
       pgStatementTimeoutMs: 10_000,
-      courseExportDir: '/data/courses',
+      hosts: [{ host: 'reader', sha256: 'b'.repeat(64), operations: ['assist', 'evidence'] }],
+      courses: { folder: undefined, hosts: [], ttlMs: 300_000, timeoutMs: 10_000 },
       otelEndpoint: undefined,
       evidenceSource: 'inference-api',
       modelTimeoutMs: 30_000,
@@ -34,6 +35,36 @@ describe('readConfig', () => {
       otelEndpoint: 'http://otel:4318',
       modelTimeoutMs: 5000,
     });
+  });
+
+  it('reads courses from a folder, or from the hosts it is told to trust', () => {
+    const config = readConfig({ ...env, COURSE_DIR: ' /data/courses ', COURSE_HOSTS: 'a.example.org, b.example.org', COURSE_TTL_MS: '0', COURSE_TIMEOUT_MS: '500' });
+    expect(config.courses).toEqual({ folder: '/data/courses', hosts: ['a.example.org', 'b.example.org'], ttlMs: 0, timeoutMs: 500 });
+    expect(() => readConfig({ ...env, COURSE_TIMEOUT_MS: '0' })).toThrow('COURSE_TIMEOUT_MS');
+  });
+
+  it('ID-004 reads who may call, each token by its digest and with an end when it has one', () => {
+    const entry = { host: 'reader', sha256: 'b'.repeat(64), operations: ['assist'] };
+    const next = { ...entry, sha256: 'c'.repeat(64), expires: '2027-01-01T00:00:00Z' };
+    expect(readConfig({ ...env, HOST_TOKENS: JSON.stringify([entry, next]) }).hosts).toEqual([entry, { ...next, expires: new Date('2027-01-01T00:00:00Z') }]);
+  });
+
+  it('refuses to start without knowing who may call, and never prints a token given by mistake', () => {
+    const entry = { host: 'reader', sha256: 'b'.repeat(64), operations: ['assist'] };
+    const hosts = (value: unknown) => () => readConfig({ ...env, HOST_TOKENS: typeof value === 'string' ? value : JSON.stringify(value) });
+    expect(hosts('')).toThrow(new ConfigError('HOST_TOKENS is required'));
+    expect(hosts('{')).toThrow(new ConfigError('HOST_TOKENS must be JSON'));
+    for (const value of [[], {}, 'null']) expect(hosts(value)).toThrow('HOST_TOKENS must be a JSON list of at least one host token');
+    expect(hosts(['reader'])).toThrow('HOST_TOKENS[0] must be an object');
+    expect(hosts([{ ...entry, host: 'The Reader' }])).toThrow('HOST_TOKENS[0].host');
+    expect(hosts([entry, { ...entry, operations: ['admin'] }])).toThrow('HOST_TOKENS[1].operations must be a list from: assist, evidence, retention, insights');
+    expect(hosts([{ ...entry, operations: [] }])).toThrow('HOST_TOKENS[0].operations');
+    expect(hosts([{ ...entry, expires: 'soon' }])).toThrow('HOST_TOKENS[0].expires');
+    expect(hosts([{ ...entry, expires: 2027 }])).toThrow('HOST_TOKENS[0].expires');
+    expect(hosts([entry, entry])).toThrow('HOST_TOKENS names the same token twice');
+    for (const slip of [{ ...entry, sha256: 'a-real-token' }, { ...entry, token: 'a-real-token' }]) {
+      expect(hosts([slip])).toThrow(expect.objectContaining({ message: expect.not.stringContaining('a-real-token') }));
+    }
   });
 
   it('reads the model resilience and database timeouts', () => {

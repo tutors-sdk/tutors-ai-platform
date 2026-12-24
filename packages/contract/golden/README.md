@@ -1,8 +1,9 @@
 # Golden sets
 
 Golden sets are versioned data, curated with lecturers, and validated by the `GoldenSet` schema in
-`../src/schema.ts`. Each case is a learner context, a question and the expected outcome: an answer at
-or below a depth with expected citations, or a refusal.
+`../src/schema.ts`. Each case is a learner, a place in a course, a question and the
+expected outcome: an answer at or below a depth with expected citations, or a refusal. The course
+states the level, so a set names none; name the file after the level it was written for.
 
 Record the first ten cases per capability level with a lecturer and add them here as `<level>.json`.
 None are committed yet, because they need a lecturer's judgement rather than an engineer's guess.
@@ -10,7 +11,7 @@ None are committed yet, because they need a lecturer's judgement rather than an 
 Run a set against a running inference API with the harness in `packages/evaluation`:
 
 ```sh
-pnpm eval --api http://localhost:8080 --golden packages/contract/golden/first-year.json \
+pnpm eval --api http://localhost:8080 --token-file token.txt --golden packages/contract/golden/first-year.json \
   --previous accepted/first-year.json --out reports/first-year.json
 ```
 

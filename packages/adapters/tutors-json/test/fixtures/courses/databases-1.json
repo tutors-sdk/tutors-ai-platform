@@ -1,0 +1,40 @@
+{
+  "type": "course",
+  "id": "databases-1",
+  "route": "/",
+  "title": " Databases 1",
+  "contentMd": "# Databases 1\n",
+  "hide": false,
+  "los": [
+    {
+      "type": "topic",
+      "id": "topic-01-sql",
+      "route": "/topic/{{COURSEURL}}/topic-01-sql",
+      "title": " SQL",
+      "summary": "",
+      "contentMd": "# SQL\n",
+      "hide": false,
+      "los": [
+        {
+          "type": "lab",
+          "id": "lab-01-select",
+          "route": "/lab/{{COURSEURL}}/topic-01-sql/lab-01-select",
+          "title": " Lab 1: SELECT",
+          "summary": "",
+          "contentMd": "# SELECT\n\nThe first lab: use SELECT to read rows; a WHERE clause filters them.",
+          "hide": false,
+          "los": [
+            {
+              "type": "step",
+              "id": "00",
+              "route": "/lab/{{COURSEURL}}/topic-01-sql/lab-01-select/00",
+              "title": " Select",
+              "shortTitle": "00",
+              "contentMd": "# SELECT\n\nThe first lab: use SELECT to read rows; a WHERE clause filters them."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

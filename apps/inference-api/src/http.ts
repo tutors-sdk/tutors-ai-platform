@@ -9,11 +9,13 @@ import {
   toRetentionBoundary,
   toRetentionResponse,
 } from '@tutors-ai/contract';
-import { DomainRuleViolation, PortError, type ApplyRetention, type AssistStudent, type InsightStore, type RecordEvidence } from '@tutors-ai/core';
+import { DomainRuleViolation, PortError, type ApplyRetention, type AssistStudent, type Host, type HostOperation, type Identity, type InsightStore, type RecordEvidence } from '@tutors-ai/core';
 
 export const MAX_BODY_BYTES = 64 * 1024;
 
 export interface Services {
+  /** Who may call `/v0` (docs/adr/0011). */
+  readonly identity: Identity;
   readonly assist: AssistStudent;
   readonly evidence: RecordEvidence;
   readonly retention: ApplyRetention;
@@ -52,7 +54,13 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   }
 }
 
-type Route = (req: IncomingMessage, url: URL) => Promise<{ status: number; body: unknown }>;
+interface Answer {
+  readonly status: number;
+  readonly body: unknown;
+}
+type Route = (req: IncomingMessage, url: URL) => Promise<Answer>;
+
+const UNAUTHENTICATED = new HttpError(401, { error: 'unauthenticated' }, { 'www-authenticate': 'Bearer' });
 
 /**
  * The HTTP driving adapter. There is deliberately no streaming endpoint: the
@@ -60,25 +68,35 @@ type Route = (req: IncomingMessage, url: URL) => Promise<{ status: number; body:
  * stream would show the learner text that has not been checked yet.
  */
 export function createHandler(services: Services): RequestListener {
+  /** A route only a host with this operation may use, checked before the body is read. */
+  const allow =
+    (operation: HostOperation, run: (req: IncomingMessage, url: URL, host: Host) => Promise<Answer>): Route =>
+    async (req, url) => {
+      const token = /^Bearer ([\x21-\x7e]+)$/i.exec(req.headers.authorization ?? '')?.[1];
+      const host = token === undefined ? null : await services.identity.verify(token);
+      if (host === null) throw UNAUTHENTICATED;
+      if (!host.operations.includes(operation)) throw new HttpError(403, { error: 'not-allowed', operation });
+      return run(req, url, host);
+    };
   const routes: Record<string, Partial<Record<string, Route>>> = {
     '/v0/assist': {
-      POST: async (req) => ({ status: 200, body: toAssistResponse(await services.assist.assist(toAssistanceRequest(await readJson(req)))) }),
+      POST: allow('assist', async (req) => ({ status: 200, body: toAssistResponse(await services.assist.assist(toAssistanceRequest(await readJson(req)))) })),
     },
     '/v0/evidence': {
-      POST: async (req) => {
-        const recorded = await services.evidence.record(toNewEvidence(await readJson(req)));
+      POST: allow('evidence', async (req, _url, host) => {
+        const recorded = await services.evidence.record(toNewEvidence(await readJson(req), host.id));
         return { status: 201, body: { contractVersion: CONTRACT_VERSION, sequence: recorded.sequence, recordedAt: recorded.recordedAt.toISOString() } };
-      },
+      }),
     },
     '/v0/retention': {
-      POST: async (req) => ({ status: 200, body: toRetentionResponse(await services.retention.apply(toRetentionBoundary(await readJson(req)))) }),
+      POST: allow('retention', async (req) => ({ status: 200, body: toRetentionResponse(await services.retention.apply(toRetentionBoundary(await readJson(req)))) })),
     },
     '/v0/insights': {
-      GET: async (_req, url) => {
+      GET: allow('insights', async (_req, url) => {
         const courseId = url.searchParams.get('courseId')?.trim() ?? '';
         if (courseId === '') throw new HttpError(400, { error: 'missing-course-id' });
         return { status: 200, body: toInsightsResponse(courseId, await services.insights.latest(courseId)) };
-      },
+      }),
     },
     '/healthz': { GET: async () => ({ status: 200, body: { status: 'ok' } }) },
     '/readyz': {

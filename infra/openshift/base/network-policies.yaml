@@ -3,8 +3,8 @@
 #   inference-api, insights-worker -> postgres:5432
 #   inference-api, insights-worker -> otel-collector:4318
 #   user workload monitoring       -> otel-collector:8889 (metrics only)
-# Nothing reaches inference-api itself (and there is no Route) until authentication lands
-# (ADR 0005). Peers are pod selectors without a namespaceSelector, so they match only pods in
+# Nothing reaches inference-api itself, and there is no Route: an overlay adds a policy that names
+# the pods of each host that may call it (ADR 0011), and its token is checked besides. Peers are pod selectors without a namespaceSelector, so they match only pods in
 # this namespace, except OpenShift's own Prometheus, which scrapes from its namespace: staging cannot reach production and the reverse. CI checks the ollama rule.
 #
 # Egress from inference-api is limited too, because it is the component that reaches tool servers

@@ -1,13 +1,30 @@
-import type { AssistanceRequest, AssistanceResponse, LearnerContext, NewEvidence, GoldenSet, InsightRun, RetentionBoundary, RetentionResult } from '@tutors-ai/core';
+import type {
+  AskForLess,
+  AssistanceRequest,
+  AssistanceResponse,
+  BoundRecord,
+  GoldenSet,
+  InsightRun,
+  LearnerContext,
+  NewEvidence,
+  PublishedPolicy,
+  RetentionBoundary,
+  RetentionResult,
+} from '@tutors-ai/core';
 import {
   AssistRequest,
   CONTRACT_VERSION,
   RecordEvidenceRequest,
   AssistResponse as AssistResponseSchema,
+  CoursePolicy as CoursePolicySchema,
   GoldenSet as GoldenSetSchema,
+  InsightsResponse as InsightsResponseSchema,
+  RecordEvidenceResponse as RecordEvidenceResponseSchema,
   RetentionRequest,
+  RetentionResponse as RetentionResponseSchema,
   type AssistResponse,
   type InsightsResponse,
+  type RecordEvidenceResponse,
   type RetentionResponse,
 } from './schema.ts';
 
@@ -18,7 +35,7 @@ function defined<T extends object>(value: T): { [K in keyof T]: Exclude<T[K], un
 
 export class ContractViolation extends Error {
   constructor(readonly issues: readonly { readonly path: string; readonly message: string }[]) {
-    super(`request does not satisfy @tutors/ai-contract ${CONTRACT_VERSION}: ${issues.map((i) => `${i.path} ${i.message}`).join('; ')}`);
+    super(`does not satisfy @tutors-ai/contract ${CONTRACT_VERSION}: ${issues.map((i) => `${i.path} ${i.message}`).join('; ')}`);
     this.name = 'ContractViolation';
   }
 }
@@ -31,9 +48,28 @@ function parse<T>(schema: { safeParse(input: unknown): { success: true; data: T 
 
 /** Contract → core: validates a wire request and builds the domain request. */
 export function toAssistanceRequest(input: unknown): AssistanceRequest {
-  const dto = parse(AssistRequest, input);
-  const learner: LearnerContext = defined(dto.learner);
-  return { learner, question: dto.question };
+  const { contractVersion: _version, trusted, ...rest } = parse(AssistRequest, input);
+  return { ...toExchange(rest), ...(trusted === undefined ? {} : { trusted: defined(trusted) }) };
+}
+
+type WireExchange = Pick<AssistRequest, 'learner' | 'place' | 'lockedRoutes' | 'question' | 'ask'>;
+
+function toExchange({ learner, place, lockedRoutes, question, ask }: WireExchange): { learner: LearnerContext; question: string; ask?: AskForLess } {
+  return { learner: { ...defined(learner), ...defined(place), lockedRoutes }, question, ...(ask === undefined ? {} : { ask: defined(ask) }) };
+}
+
+/** Core → contract: the wire request, for clients. */
+export function fromAssistanceRequest({ learner, question, ask, trusted }: AssistanceRequest): AssistRequest {
+  const { learnerId, role, sessionId, programmeId, courseId, route, stepId, lockedRoutes } = learner;
+  return defined({
+    contractVersion: CONTRACT_VERSION,
+    learner: defined({ learnerId, role, sessionId, programmeId }),
+    place: defined({ courseId, route, stepId }),
+    lockedRoutes: [...lockedRoutes],
+    question,
+    ask: ask === undefined ? undefined : { ...ask },
+    trusted: trusted === undefined ? undefined : { ...trusted },
+  }) as AssistRequest;
 }
 
 /** Core → contract: the wire response. */
@@ -45,6 +81,9 @@ export function toAssistResponse(response: AssistanceResponse): AssistResponse {
         : {
             id: response.trace.bound.policyId,
             version: response.trace.bound.policyVersion,
+            courseVersion: response.trace.bound.coursePolicyVersion,
+            rules: [...response.trace.bound.rules],
+            hints: response.trace.bound.hints,
             maxDepth: response.trace.bound.maxDepth,
             maxResponseChars: response.trace.bound.maxResponseChars,
             memory: { ...response.trace.bound.memory },
@@ -57,19 +96,31 @@ export function toAssistResponse(response: AssistanceResponse): AssistResponse {
     ? {
         contractVersion: CONTRACT_VERSION,
         kind: 'answered',
+        delivery: response.delivery,
         depth: response.depth,
         text: response.text,
         citations: [...response.citations],
+        sources: response.sources.map((source) => ({ ...source })),
         truncated: response.truncated,
         trace,
       }
     : { contractVersion: CONTRACT_VERSION, kind: 'refused', reason: response.reason, trace };
 }
 
-/** Contract → core: validates a wire evidence record and builds the domain evidence. */
-export function toNewEvidence(input: unknown): NewEvidence {
-  const { contractVersion: _version, observedAt, ...rest } = parse(RecordEvidenceRequest, input);
-  return { ...defined(rest), observedAt: new Date(observedAt) };
+/** Contract → core: validates what a host reports. `source` is the authenticated host, never the caller's word. */
+export function toNewEvidence(input: unknown, source: string): NewEvidence {
+  const dto = parse(RecordEvidenceRequest, input);
+  return {
+    type: dto.type,
+    learnerId: dto.learnerId,
+    sessionId: dto.sessionId,
+    ...defined(dto.place),
+    observedAt: new Date(dto.observedAt),
+    source,
+    confidence: 1,
+    retention: dto.retention,
+    detail: dto.type === 'draft-reviewed' ? { decision: dto.decision } : { helped: dto.helped ? 'yes' : 'no' },
+  };
 }
 
 /** Contract → core: validates a wire retention request and builds the boundary. */
@@ -86,14 +137,36 @@ export function toRetentionResponse(result: RetentionResult): RetentionResponse 
 export function fromAssistResponse(input: unknown): AssistanceResponse {
   const wire = parse(AssistResponseSchema, input);
   const p = wire.trace.policy;
+  const bound: BoundRecord | null =
+    p === null
+      ? null
+      : {
+          policyId: p.id,
+          policyVersion: p.version,
+          coursePolicyVersion: p.courseVersion,
+          rules: p.rules,
+          hints: p.hints,
+          maxDepth: p.maxDepth,
+          maxResponseChars: p.maxResponseChars,
+          memory: p.memory,
+        };
   const trace = {
-    bound: p === null ? null : { policyId: p.id, policyVersion: p.version, maxDepth: p.maxDepth, maxResponseChars: p.maxResponseChars, memory: p.memory },
+    bound,
     materialIds: wire.trace.materialIds,
     model: wire.trace.model,
     promptVersion: wire.trace.promptVersion,
   };
   return wire.kind === 'answered'
-    ? { kind: 'answered', depth: wire.depth, text: wire.text, citations: wire.citations, truncated: wire.truncated, trace }
+    ? {
+        kind: 'answered',
+        delivery: wire.delivery,
+        depth: wire.depth,
+        text: wire.text,
+        citations: wire.citations,
+        sources: wire.sources,
+        truncated: wire.truncated,
+        trace,
+      }
     : { kind: 'refused', reason: wire.reason, trace };
 }
 
@@ -103,7 +176,7 @@ export function toGoldenSet(input: unknown): GoldenSet {
   return {
     id: wire.id,
     version: wire.version,
-    cases: wire.cases.map((c) => ({ id: c.id, learner: defined(c.learner), question: c.question, expected: c.expected })),
+    cases: wire.cases.map((c) => ({ id: c.id, ...toExchange(c), expected: c.expected })),
   };
 }
 
@@ -116,4 +189,26 @@ export function toInsightsResponse(courseId: string, run: InsightRun | null): In
     insights: structuredClone(run?.insights ?? []) as InsightsResponse['insights'],
     recommendations: structuredClone(run?.recommendations ?? []) as InsightsResponse['recommendations'],
   };
+}
+
+/** Contract → core: validates a course's published `ai` policy, as `ai.yaml` or `tutors.json` holds it. */
+export function toCoursePolicy(input: unknown): PublishedPolicy {
+  const { contract: _contract, rules, ...rest } = parse(CoursePolicySchema, input);
+  return { ...defined(rest), rules: rules.map((r) => defined(r)) };
+}
+
+/** Contract → core: validates a wire insights response, for clients. */
+export function fromInsightsResponse(input: unknown): InsightRun | null {
+  const { courseId, producedAt, insights, recommendations } = parse(InsightsResponseSchema, input);
+  return producedAt === null ? null : ({ courseId, producedAt: new Date(producedAt), insights, recommendations } as InsightRun);
+}
+
+/** Contract → core: validates a wire retention response, for clients. */
+export function fromRetentionResponse(input: unknown): RetentionResult {
+  return parse(RetentionResponseSchema, input).removed;
+}
+
+/** Contract → core: validates the receipt for recorded evidence, for clients. */
+export function fromRecordEvidenceResponse(input: unknown): RecordEvidenceResponse {
+  return parse(RecordEvidenceResponseSchema, input);
 }

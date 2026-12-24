@@ -23,11 +23,11 @@ infra/
    setup). Any OpenShift 4.17+ cluster works if it has a node labelled
    `nvidia.com/gpu.present=true` and tainted `nvidia.com/gpu`, the NVIDIA GPU Operator, and a
    ReadWriteMany class named `efs-sc` (or patch `course-exports` to another).
-2. **Namespace and secret.** The secret is applied by hand so no credential is ever committed:
+2. **Namespace and secrets.** They are applied by hand so no credential is ever committed:
    ```sh
    oc apply -f infra/openshift/overlays/staging/namespace.yaml
    cp infra/openshift/overlays/staging/secret.example.yaml infra/openshift/overlays/staging/secret.yaml
-   # edit secret.yaml: replace CHANGE_ME in password and url (secret.yaml is git-ignored)
+   # edit secret.yaml: replace every CHANGE_ME (secret.yaml is git-ignored)
    oc apply -f infra/openshift/overlays/staging/secret.yaml
    ```
 3. **Everything else.** `oc apply -k infra/openshift/overlays/staging`
@@ -36,19 +36,20 @@ infra/
    restarts the API and records the digest in the overlay. Commit that change. Until this step
    runs, `inference-api` exits at start with "OLLAMA_DIGEST must be a sha256 digest": it never
    serves a model it cannot name by digest.
-5. **Synthetic course exports.** Until the monorepo's export job writes them, copy the fixtures in:
+5. **Synthetic courses.** Until a job copies published courses in, copy the fixtures:
    ```sh
    oc -n tutors-ai-staging run exports-loader --image=registry.access.redhat.com/ubi9/ubi:9.4 \
      --restart=Never --overrides='{"spec":{"containers":[{"name":"exports-loader","image":"registry.access.redhat.com/ubi9/ubi:9.4","command":["sleep","600"],"volumeMounts":[{"name":"exports","mountPath":"/course-exports"}]}],"volumes":[{"name":"exports","persistentVolumeClaim":{"claimName":"course-exports"}}]}}'
    oc -n tutors-ai-staging wait --for=condition=Ready pod/exports-loader
-   for f in packages/adapters/course-content/test/fixtures/*.json; do
+   for f in packages/adapters/tutors-json/test/fixtures/courses/*.json; do
      oc -n tutors-ai-staging cp "$f" "exports-loader:/course-exports/$(basename "$f")"
    done
    oc -n tutors-ai-staging delete pod exports-loader
    ```
 
-The inference API is reachable only from inside its namespace until authentication lands (ADR
-0005); use `oc -n tutors-ai-staging port-forward svc/inference-api 8080` to try it.
+The inference API is reachable only from its namespace, and answers only a host whose token is in
+the `host-tokens` secret (ADR 0011). Admitting a host from another namespace takes a network policy
+in the overlay that names its pods. To try it, use `oc -n tutors-ai-staging port-forward svc/inference-api 8080` to try it.
 
 ## Environment flow
 

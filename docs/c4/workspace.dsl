@@ -8,7 +8,7 @@ workspace "Tutors AI Platform" "Contextual assistance, learning analytics and co
         student = person "Student" "Uses Tutors to work through courses and labs."
         lecturer = person "Lecturer" "Authors courses and reviews insights and recommendations."
 
-        tutors = softwareSystem "Tutors (tutors-mono-repo)" "Reader, catalogue, live and time apps. Pins @tutors/ai-contract and publishes the course export." "External"
+        tutors = softwareSystem "Tutors (tutors-mono-repo)" "Reader, catalogue, live and time apps. Pins @tutors-ai/contract and publishes courses." "External"
 
         platform = softwareSystem "Tutors AI Platform" "Open-weight inference, evidence and insights on OpenShift on AWS." {
             inferenceApi = container "inference-api" "Composition root. Validates tokens, maps the contract to driving ports, wires adapters." "TypeScript" {
@@ -17,9 +17,9 @@ workspace "Tutors AI Platform" "Contextual assistance, learning analytics and co
                 core = component "Core" "AssistStudent, RecordEvidence, ExplainLabInsights, RecommendInterventions, policy." "packages/core"
                 resilienceAdapter = component "Resilience decorator" "LanguageModel port: circuit breaker, bounded retry and bulkhead around the model adapter (ADR 0007)." "packages/adapters/resilience"
                 ollamaAdapter = component "Ollama adapter" "LanguageModel port." "packages/adapters/ollama"
-                contentAdapter = component "Course export adapter" "CourseContent port." "packages/adapters/course-content"
+                contentAdapter = component "tutors.json adapter" "CourseContent and CoursePolicySource ports." "packages/adapters/tutors-json"
                 postgresAdapter = component "PostgreSQL adapter" "EvidenceStore, LearnerMemory and ToolAudit ports." "packages/adapters/postgres"
-                keycloakAdapter = component "Keycloak adapter" "Identity port." "packages/adapters/keycloak"
+                hosts = component "Configured hosts" "Identity port: a digest of each host's token (ADR 0011)." "apps/inference-api"
                 toolHarness = component "Tool harness" "ToolHarness: grants, pinned definitions, argument checks, budgets and audit for every tool call (ADR 0008)." "packages/core"
                 toolResilience = component "Tool resilience decorator" "ToolHost port: circuit breaker and bulkhead per tool server (ADR 0008)." "packages/adapters/resilience"
                 mcpAdapter = component "MCP adapter" "ToolHost port over MCP Streamable HTTP. Composed in the API; no tool granted yet." "packages/adapters/mcp"
@@ -29,7 +29,6 @@ workspace "Tutors AI Platform" "Contextual assistance, learning analytics and co
             insightsWorker = container "insights-worker" "Batch evidence processing and insight generation." "TypeScript"
             ollama = container "Ollama" "Serves open-weight models by digest from the GPU worker." "Ollama" "Model"
             postgres = container "PostgreSQL" "Evidence and learner memory." "PostgreSQL" "Database"
-            keycloak = container "Keycloak" "OIDC realm for inference tokens." "Keycloak"
             otel = container "OpenTelemetry collector" "Traces, model metrics, evidence-trail log." "OpenTelemetry"
         }
 
@@ -37,17 +36,15 @@ workspace "Tutors AI Platform" "Contextual assistance, learning analytics and co
 
         toolServers = softwareSystem "MCP tool servers" "Read-only tools a policy grants to the assistant, pinned by definition digest. None yet (ADR 0008)." "External"
 
-        courseExport = softwareSystem "Course export" "Course material exported from Tutors." "External"
+        courses = softwareSystem "Published courses" "Each course's tutors.json: what it teaches, and its AI policy." "External"
 
         student -> tutors "Learns with"
         lecturer -> tutors "Teaches with"
-        tutors -> inferenceApi "Calls through @tutors/ai-contract" "HTTPS + OIDC token"
-        inferenceApi -> courseExport "Retrieves material from"
-        insightsWorker -> courseExport "Reads course context from"
+        tutors -> inferenceApi "Calls through @tutors-ai/contract" "HTTPS + host token"
+        inferenceApi -> courses "Reads material and AI policy from"
         inferenceApi -> ollama "Completes and streams with" "HTTP, in-cluster only"
         inferenceApi -> postgres "Appends evidence, reads and writes memory"
         insightsWorker -> postgres "Reads evidence, writes insights"
-        inferenceApi -> keycloak "Validates tokens with"
         inferenceApi -> memoryHub "Reads and writes governed memory" "MCP, in-cluster only"
         inferenceApi -> toolServers "Lists and calls granted tools" "MCP over Streamable HTTP"
         inferenceApi -> otel "Emits to"
@@ -58,7 +55,6 @@ workspace "Tutors AI Platform" "Contextual assistance, learning analytics and co
         resilienceAdapter -> ollamaAdapter "LanguageModel, while the circuit is closed"
         core -> contentAdapter "CourseContent"
         core -> postgresAdapter "EvidenceStore, LearnerMemory"
-        core -> keycloakAdapter "Identity"
         core -> memoryHubAdapter "LearnerMemory, GovernedMemoryStore"
         core -> otelAdapter "Telemetry"
         core -> toolHarness "Opens a tool session per exchange"
@@ -66,9 +62,8 @@ workspace "Tutors AI Platform" "Contextual assistance, learning analytics and co
         toolResilience -> mcpAdapter "ToolHost, while the server's circuit is closed"
         mcpAdapter -> toolServers "MCP"
         ollamaAdapter -> ollama "HTTP"
-        contentAdapter -> courseExport "Reads"
+        contentAdapter -> courses "Reads"
         postgresAdapter -> postgres "SQL"
-        keycloakAdapter -> keycloak "OIDC"
         memoryHubAdapter -> memoryHub "MCP"
         otelAdapter -> otel "OTLP"
     }

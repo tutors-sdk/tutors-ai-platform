@@ -1,7 +1,7 @@
 import type { AssistanceDepth } from '../../domain/capability.ts';
 import type { Material } from '../../domain/material.ts';
 import type { MemoryEntry } from '../../domain/memory.ts';
-import type { AssistanceBound } from '../../domain/policy.ts';
+import type { AssistanceBound } from '../../domain/bound.ts';
 
 /**
  * Structured input to a model. Prompt templates are adapter-owned: the core

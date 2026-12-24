@@ -9,25 +9,35 @@ interface PedagogicalRule {
 
 /** The pedagogical rules linking an insight type to a suggestion. Model insight types have none yet. */
 export const PEDAGOGICAL_RULES: Readonly<Record<string, PedagogicalRule>> = {
-  'stalled-step': {
+  'step-hotspot': {
     id: 'PED-1',
-    statement: 'When one step stops a large share of a cohort, scaffold that step rather than the whole lab.',
-    suggest: (i) => `Review step ${i.stepId} of ${i.labId}: add a worked example or a checkpoint just before it.`,
+    statement: 'When help concentrates at one step, scaffold that step rather than the whole lab.',
+    suggest: (i) => `Review step ${i.stepId} of ${i.route}: add a worked example or a checkpoint just before it.`,
   },
   'help-hotspot': {
     id: 'PED-2',
-    statement: 'When most of a cohort asks for help in a lab, revisit the prerequisites the lab assumes.',
-    suggest: (i) => `Recap the prerequisites of ${i.labId} at the start of the next session.`,
-  },
-  'low-completion': {
-    id: 'PED-3',
-    statement: "When few learners demonstrate a lab's outcome, check the outcome is reachable in the time given.",
-    suggest: (i) => `Check that the outcome of ${i.labId} is achievable in the time allowed, and consider splitting the lab.`,
+    statement: 'When help concentrates in one lab, revisit the prerequisites the lab assumes.',
+    suggest: (i) => `Recap the prerequisites of ${i.route} at the start of the next session.`,
   },
   'explanation-reliance': {
     id: 'PED-4',
     statement: 'When learners rely on full explanations, offer graded hints earlier so they can reach the answer themselves.',
-    suggest: (i) => `Add graded hints to ${i.labId} so learners need fewer full explanations.`,
+    suggest: (i) => `Add graded hints to ${i.route} so learners need fewer full explanations.`,
+  },
+  'material-gap': {
+    id: 'PED-5',
+    statement: 'When questions find no material, the course is silent on something its students need.',
+    suggest: (i) => `Look at what students asked in ${i.route} that the course does not cover, and add it or link to it.`,
+  },
+  'unhelpful-answers': {
+    id: 'PED-6',
+    statement: 'When answers grounded in the material do not help, the material is the thing to improve.',
+    suggest: (i) => `Reread the material of ${i.route} as a student would, and consider a second explanation of its hardest idea.`,
+  },
+  'discarded-drafts': {
+    id: 'PED-7',
+    statement: 'When a lecturer keeps discarding drafts, hints are not ready for that lab.',
+    suggest: (i) => `Consider hints: off for ${i.route} in ai.yaml, or a lower depth, until its material supports better drafts.`,
   },
 };
 
@@ -43,9 +53,9 @@ export class RecommendInterventionsService implements RecommendInterventions {
     this.#insights = deps.insights;
   }
 
-  async recommend(courseId: string, labId?: string): Promise<readonly InterventionRecommendation[]> {
+  async recommend(courseId: string, route?: string): Promise<readonly InterventionRecommendation[]> {
     const insights = await this.#insights.explain(
-      labId === undefined ? { courseId, granularity: 'cohort' } : { courseId, labId, granularity: 'lab' },
+      route === undefined ? { courseId, granularity: 'cohort' } : { courseId, route, granularity: 'lab' },
     );
     const out: InterventionRecommendation[] = [];
     for (const insight of insights) {

@@ -1,13 +1,16 @@
 import type { AssistanceRequest, AssistanceResponse, AssistanceTrace, RefusalReason } from '../domain/assistance.ts';
-import { depthWithin, narrowestScope, type MemoryScopeKind } from '../domain/capability.ts';
+import { resolveBound } from '../domain/bound.ts';
+import { depthWithin, type MemoryScopeKind } from '../domain/capability.ts';
+import { solutionPaths, type CoursePolicy } from '../domain/course-policy.ts';
 import type { RecordedEvidence } from '../domain/evidence.ts';
 import { PortError } from '../domain/errors.ts';
 import type { LearnerContext } from '../domain/learner.ts';
-import type { Material } from '../domain/material.ts';
+import { mayBeShown, type Material, type Withheld } from '../domain/material.ts';
 import type { MemoryEntry } from '../domain/memory.ts';
-import type { AssistanceBound } from '../domain/policy.ts';
+import { disclosesSolution } from '../domain/solution-check.ts';
 import type { Clock } from '../ports/driven/clock.ts';
 import type { CourseContent } from '../ports/driven/course-content.ts';
+import type { CoursePolicySource } from '../ports/driven/course-policy.ts';
 import type { EvidenceStore } from '../ports/driven/evidence-store.ts';
 import type { Completion, LanguageModel } from '../ports/driven/language-model.ts';
 import type { LearnerMemory } from '../ports/driven/learner-memory.ts';
@@ -25,6 +28,7 @@ export interface AssistStudentConfig {
 
 export interface AssistStudentDeps {
   readonly policies: PolicyProvider;
+  readonly courses: CoursePolicySource;
   readonly content: CourseContent;
   readonly model: LanguageModel;
   readonly memory: LearnerMemory;
@@ -54,10 +58,7 @@ export class AssistStudentService implements AssistStudent {
   }
 
   async assist(request: AssistanceRequest): Promise<AssistanceResponse> {
-    const span = this.#telemetry.startSpan('AssistStudent', {
-      'learner.level': request.learner.level,
-      'course.id': request.learner.courseId,
-    });
+    const span = this.#telemetry.startSpan('AssistStudent', { 'course.id': request.learner.courseId });
     try {
       const response = await this.#assist(request, span);
       span.setAttribute('assist.outcome', response.kind);
@@ -71,7 +72,7 @@ export class AssistStudentService implements AssistStudent {
     }
   }
 
-  async #assist({ learner, question }: AssistanceRequest, span: Span): Promise<AssistanceResponse> {
+  async #assist({ learner, question, ask }: AssistanceRequest, span: Span): Promise<AssistanceResponse> {
     const trace: { -readonly [K in keyof AssistanceTrace]: AssistanceTrace[K] } = {
       bound: null,
       materialIds: [],
@@ -79,33 +80,47 @@ export class AssistStudentService implements AssistStudent {
       promptVersion: null,
     };
     const call = <T>(name: string, run: () => Promise<T>) => traced(this.#telemetry, span, name, run);
-    const refuse = async (reason: RefusalReason, retention: MemoryScopeKind): Promise<AssistanceResponse> => {
-      await call('EvidenceStore.append', () => this.#recordRequest(learner, retention, { outcome: 'refused', reason }));
+    const refuse = async (reason: RefusalReason): Promise<AssistanceResponse> => {
+      await call('EvidenceStore.append', () => this.#recordRequest(learner, trace, { outcome: 'refused', reason }));
       return { kind: 'refused', reason, trace: { ...trace } };
     };
 
     // AS-001
     if (question.trim().length === 0) return { kind: 'refused', reason: 'empty-question', trace };
 
-    // AS-002
-    const policy = await call('PolicyProvider.policyFor', () => this.#deps.policies.policyFor(learner.courseId, learner.level));
-    if (policy === null) return refuse('no-policy', learner.memory.kind);
+    // AS-002, AS-019
+    let course: CoursePolicy | null;
+    try {
+      course = await call('CoursePolicySource.coursePolicy', () => this.#deps.courses.coursePolicy(learner.courseId));
+    } catch (error) {
+      if (PortError.is(error) && error.kind === 'invalid-response') return refuse('invalid-policy');
+      throw error;
+    }
+    if (course === null) return refuse('no-policy');
+    span.setAttribute('learner.level', course.level);
+    span.setAttribute('course.policy.version', course.version);
+    const { level: levelId } = course;
+    const level = await call('PolicyProvider.policyFor', () => this.#deps.policies.policyFor(levelId));
 
     // AS-003
-    const bound: AssistanceBound = {
-      policyId: policy.id,
-      policyVersion: policy.version,
-      maxDepth: policy.maxDepth,
-      maxResponseChars: policy.maxResponseChars,
-      memory: narrowestScope(learner.memory, policy.memory),
-    };
-    trace.bound = bound;
-    span.setAttribute('policy.version', policy.version);
+    const resolved = resolveBound({ level, course, place: learner, ask });
+    if (resolved.kind === 'refused') {
+      if (resolved.reason === 'invalid-policy') span.setAttribute('course.policy.invalid', resolved.where);
+      if (resolved.reason === 'hints-off') trace.bound = resolved.record;
+      return refuse(resolved.reason);
+    }
+    const { maxMaterial, ...record } = resolved.bound;
+    const { bound } = resolved;
+    trace.bound = record;
+    span.setAttribute('policy.version', bound.policyVersion);
+    span.setAttribute('assist.hints', bound.hints);
 
     // AS-004
-    const material = await call('CourseContent.retrieve', () => this.#retrieve(learner, question, policy.maxMaterial));
+    const solutions = solutionPaths(course);
+    const withheld: Withheld = { lockedRoutes: learner.lockedRoutes, paths: solutions };
+    const material = await call('CourseContent.retrieve', () => this.#retrieve(learner, question, withheld, maxMaterial));
     trace.materialIds = material.map((m) => m.id);
-    if (material.length === 0) return refuse('no-material', bound.memory.kind);
+    if (material.length === 0) return refuse('no-material');
 
     // AS-005
     const memory: readonly MemoryEntry[] =
@@ -126,7 +141,7 @@ export class AssistStudentService implements AssistStudent {
         }),
       );
     } catch (error) {
-      if (PortError.is(error)) return refuse('model-unavailable', bound.memory.kind);
+      if (PortError.is(error)) return refuse('model-unavailable');
       throw error;
     }
     trace.model = completion.model;
@@ -136,13 +151,20 @@ export class AssistStudentService implements AssistStudent {
     span.setAttribute('model.tokens.out', completion.usage.outputTokens);
 
     // AS-008
-    if (!depthWithin(completion.depth, bound.maxDepth)) return refuse('depth-exceeded', bound.memory.kind);
+    if (!depthWithin(completion.depth, bound.maxDepth)) return refuse('depth-exceeded');
     // AS-009
-    if (completion.citations.length === 0) return refuse('no-citation', bound.memory.kind);
+    if (completion.citations.length === 0) return refuse('no-citation');
     // AS-010
     const retrieved = new Set(trace.materialIds);
     if (completion.citations.some((id) => !retrieved.has(id))) {
-      return refuse('citation-outside-material', bound.memory.kind);
+      return refuse('citation-outside-material');
+    }
+
+    // AS-020
+    if (solutions.length > 0) {
+      const secret = await call('CourseContent.read', () => this.#deps.content.read(learner.courseId, solutions));
+      const seen = [question, ...material.map((m) => m.text)];
+      if (disclosesSolution(completion.text, secret.map((m) => m.text), seen)) return refuse('solution-disclosed');
     }
 
     // AS-011
@@ -150,18 +172,23 @@ export class AssistStudentService implements AssistStudent {
     const text = truncated ? completion.text.slice(0, bound.maxResponseChars) : completion.text;
 
     // AS-013
-    await call('EvidenceStore.append', () => this.#recordRequest(learner, bound.memory.kind, { outcome: 'answered' }));
+    await call('EvidenceStore.append', () => this.#recordRequest(learner, trace, { outcome: 'answered' }));
     await call('EvidenceStore.append', () =>
       this.#deps.evidence.append({
-        ...this.#evidenceBase(learner, bound.memory.kind),
+        ...this.#evidenceBase(learner, trace),
         type: 'assistance-given',
         depth: completion.depth,
-        detail: { policyVersion: bound.policyVersion, modelDigest: completion.model.digest },
+        detail: {
+          delivery: bound.hints,
+          policyVersion: bound.policyVersion,
+          coursePolicyVersion: bound.coursePolicyVersion,
+          modelDigest: completion.model.digest,
+        },
       }),
     );
 
-    // AS-015
-    if (bound.memory.kind !== 'none') {
+    // AS-015: a draft nobody has approved is not something the learner was told.
+    if (bound.hints === 'direct' && bound.memory.kind !== 'none') {
       await call('LearnerMemory.remember', () =>
         this.#deps.memory.remember(learner, bound.memory, {
           question,
@@ -171,43 +198,41 @@ export class AssistStudentService implements AssistStudent {
       );
     }
 
-    return { kind: 'answered', depth: completion.depth, text, citations: completion.citations, truncated, trace };
+    // AS-021
+    const cited = new Set(completion.citations);
+    const sources = material.filter((m) => cited.has(m.id)).map(({ id, title, route }) => ({ id, title, route }));
+    return { kind: 'answered', delivery: bound.hints, depth: completion.depth, text, citations: completion.citations, sources, truncated, trace };
   }
 
-  async #retrieve(learner: LearnerContext, question: string, limit: number): Promise<readonly Material[]> {
+  async #retrieve(learner: LearnerContext, question: string, withheld: Withheld, limit: number): Promise<readonly Material[]> {
     const material = await this.#deps.content.retrieve({
       courseId: learner.courseId,
-      ...(learner.topicId === undefined ? {} : { topicId: learner.topicId }),
-      ...(learner.labId === undefined ? {} : { labId: learner.labId }),
+      ...(learner.route === undefined ? {} : { route: learner.route }),
+      ...(learner.stepId === undefined ? {} : { stepId: learner.stepId }),
+      withheld,
       text: question,
       limit,
     });
-    // Never trust an adapter to respect the course boundary or the limit.
-    return material.filter((m) => m.courseId === learner.courseId).slice(0, limit);
+    // Never trust an adapter to respect the course boundary, what is withheld or the limit.
+    return material.filter((m) => m.courseId === learner.courseId && mayBeShown(m, withheld)).slice(0, limit);
   }
 
-  #recordRequest(
-    learner: LearnerContext,
-    memory: MemoryScopeKind,
-    detail: Readonly<Record<string, string>>,
-  ): Promise<RecordedEvidence> {
-    return this.#deps.evidence.append({
-      ...this.#evidenceBase(learner, memory),
-      type: 'assistance-requested',
-      detail,
-    });
+  #recordRequest(learner: LearnerContext, trace: AssistanceTrace, detail: Readonly<Record<string, string>>): Promise<RecordedEvidence> {
+    return this.#deps.evidence.append({ ...this.#evidenceBase(learner, trace), type: 'assistance-requested', detail });
   }
 
-  #evidenceBase(learner: LearnerContext, memory: MemoryScopeKind) {
+  #evidenceBase(learner: LearnerContext, trace: AssistanceTrace) {
     return {
       learnerId: learner.learnerId,
       sessionId: learner.sessionId,
       courseId: learner.courseId,
-      ...(learner.labId === undefined ? {} : { labId: learner.labId }),
+      ...(learner.route === undefined ? {} : { route: learner.route }),
+      ...(learner.stepId === undefined ? {} : { stepId: learner.stepId }),
       observedAt: this.#deps.clock.now(),
       source: this.#deps.config.source,
       confidence: 1,
-      retention: evidenceRetention(memory),
+      // AS-014
+      retention: evidenceRetention(trace.bound?.memory.kind ?? 'none'),
     } as const;
   }
 }

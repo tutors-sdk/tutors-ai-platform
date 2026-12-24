@@ -1,6 +1,6 @@
-import { ASSISTANCE_DEPTHS, MEMORY_SCOPE_KINDS } from '../domain/capability.ts';
+import { MEMORY_SCOPE_KINDS } from '../domain/capability.ts';
 import { DomainRuleViolation } from '../domain/errors.ts';
-import { EVIDENCE_TYPES, type NewEvidence, type RecordedEvidence } from '../domain/evidence.ts';
+import { REPORTED_EVIDENCE, type NewEvidence, type RecordedEvidence } from '../domain/evidence.ts';
 import type { Clock } from '../ports/driven/clock.ts';
 import type { EvidenceStore } from '../ports/driven/evidence-store.ts';
 import type { RecordEvidence } from '../ports/driving/record-evidence.ts';
@@ -27,8 +27,8 @@ export class RecordEvidenceService implements RecordEvidence {
 
   #validate(e: NewEvidence): void {
     // RE-001
-    if (!(EVIDENCE_TYPES as readonly string[]).includes(e.type)) {
-      throw new DomainRuleViolation('RE-001', `unknown evidence type "${e.type}"`);
+    if (!Object.hasOwn(REPORTED_EVIDENCE, e.type)) {
+      throw new DomainRuleViolation('RE-001', `"${e.type}" is not evidence a host records`);
     }
     // RE-002
     for (const field of ['learnerId', 'sessionId', 'courseId', 'source'] as const) {
@@ -48,12 +48,11 @@ export class RecordEvidenceService implements RecordEvidence {
       throw new DomainRuleViolation('RE-005', `retention "${e.retention}" is not a storable scope`);
     }
     // RE-006
-    if (e.type === 'assistance-given') {
-      if (!(ASSISTANCE_DEPTHS as readonly (string | undefined)[]).includes(e.depth)) {
-        throw new DomainRuleViolation('RE-006', 'assistance-given evidence must carry the depth given');
-      }
-    } else if (e.depth !== undefined) {
-      throw new DomainRuleViolation('RE-006', `${e.type} evidence must not carry a depth`);
+    if (e.depth !== undefined) throw new DomainRuleViolation('RE-006', `${e.type} evidence must not carry a depth`);
+    // RE-008
+    const { key, values } = REPORTED_EVIDENCE[e.type as keyof typeof REPORTED_EVIDENCE];
+    if (!(values as readonly (string | undefined)[]).includes(e.detail?.[key])) {
+      throw new DomainRuleViolation('RE-008', `${e.type} evidence must say ${key}: ${values.join(', ')}`);
     }
   }
 }
