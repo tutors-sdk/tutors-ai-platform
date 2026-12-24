@@ -106,7 +106,7 @@ were planted; `pnpm planted` plants them again.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how a port, an adapter or a contract change is added.
 
-Requires Node 22 and pnpm 10.
+Requires Node 22 or later (CI runs 26) and pnpm 11.
 
 ```sh
 pnpm install
@@ -152,7 +152,8 @@ docker compose --profile jobs down -v          # stop and delete the local data
 The images are `quay.io/<org>/tutors-ai-inference-api` and `quay.io/<org>/tutors-ai-insights-worker`
 (UBI 9 Node 22 minimal, non-root, one bundled file each). CI builds and smoke-tests both on every
 pull request and starts the compose stack end to end. Pushes to `main` publish `main` and
-`sha-<commit>`; a `v*` tag publishes the version (`v0.2.0` becomes `0.2.0`). Publishing needs the
+`sha-<commit>`; a `v*` tag publishes the version (`v0.2.0` becomes `0.2.0`)
+and the npm packages ([docs/releasing.md](docs/releasing.md)). Publishing needs the
 repository secrets `QUAY_ROBOT_USERNAME` and `QUAY_ROBOT_TOKEN` (a quay.io robot account with
 write access); without them CI builds but pushes nothing. The organisation is the repository
 variable `QUAY_ORG` (default `tutors-sdk`, the name the OpenShift overlays use).
@@ -242,8 +243,8 @@ evaluation harness, and every one is labelled as produced by a model.
   temperature to zero and a seed, and assert on structure, never wording. Only the evaluation
   harness judges wording, over a set, with a tolerance.
 
-Vitest is held at 4.x because the Stryker Vitest runner does not activate mutants under Vitest 5
-yet; every mutant survives silently there. Re-check before upgrading.
+Vitest 5 needs Stryker 10.1 or later: an older runner activates no mutants there, and every one
+survives silently. The floors catch that, because a package at 100% would fall to nothing.
 
 ## Design
 

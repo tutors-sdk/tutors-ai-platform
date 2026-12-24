@@ -3,7 +3,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "packageManager": "pnpm@10.28.0",
+  "packageManager": "pnpm@11.24.0",
   "engines": {
     "node": ">=22"
   },
@@ -32,8 +32,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@stryker-mutator/core": "^10.0.0",
-    "@stryker-mutator/vitest-runner": "^10.0.0",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/vitest-runner": "^10.2.0",
     "@tutors-ai/testing": "workspace:*",
     "@types/node": "^22.20.5",
     "esbuild": "^0.28.2",
@@ -42,6 +42,6 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2",
     "vite": "^7.3.7",
-    "vitest": "^4.1.4"
+    "vitest": "^5.1.2"
   }
 }

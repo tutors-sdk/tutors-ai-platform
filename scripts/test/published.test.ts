@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { publishedManifest } from '../build-packages.ts';
 import { problem, render, surface } from '../check-api.ts';
 import { allowed, problems } from '../check-licences.ts';
+import { IMAGES, releaseManifest, tagProblem } from '../release.ts';
 import { manifest, PUBLISHED, releaseVersion } from '../lib/packages.ts';
 
 describe('the published surface', () => {
@@ -51,7 +52,7 @@ describe('the published manifests', () => {
   });
 
   it('shares one version', () => {
-    expect(releaseVersion()).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(releaseVersion()).toMatch(/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/);
   });
 });
 
@@ -65,5 +66,42 @@ describe('the licence allow-list', () => {
     expect(allowed('GPL-2.0-only OR GPL-3.0-only')).toBe(false);
     expect(allowed('MIT AND ISC')).toBe(true);
     expect(allowed('(MIT AND GPL-3.0-only)')).toBe(false);
+  });
+});
+
+describe('a release', () => {
+  const digests = Object.fromEntries(IMAGES.map((name) => [name, `sha256:${'a'.repeat(64)}`]));
+  const inputs = { tag: 'v1.2.3', version: '1.2.3', commit: 'c0ffee', contract: '0.2', packages: [{ name: '@tutors-ai/core', asset: 'core.tgz', bytes: new TextEncoder().encode('x') }], digests, registry: 'quay.io/tutors-sdk' };
+
+  it('names every package and image by what it holds, with the contract version', () => {
+    expect(releaseManifest(inputs)).toMatchObject({
+      schema: 1,
+      platform: '1.2.3',
+      contract: '0.2',
+      prerelease: false,
+      packages: [
+        {
+          version: '1.2.3',
+          url: 'https://github.com/tutors-sdk/tutors-ai-platform/releases/download/v1.2.3/core.tgz',
+          sha256: '2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881',
+          integrity: expect.stringMatching(/^sha512-/),
+        },
+      ],
+      images: IMAGES.map((name) => ({ name, image: `quay.io/tutors-sdk/${name}@sha256:${'a'.repeat(64)}` })),
+      evaluation: null,
+    });
+    expect(releaseManifest({ ...inputs, version: '1.2.3-rc.1' }).prerelease).toBe(true);
+  });
+
+  it('cannot name an image that was not pushed', () => {
+    expect(() => releaseManifest({ ...inputs, digests: {} })).toThrow(/No digest for tutors-ai-inference-api/);
+    expect(() => releaseManifest({ ...inputs, digests: { ...digests, [IMAGES[1]!]: 'latest' } })).toThrow(/No digest for tutors-ai-insights-worker/);
+  });
+
+  it('comes only from a tag that matches the packages', () => {
+    expect(tagProblem('v1.2.3', '1.2.3')).toBeUndefined();
+    expect(tagProblem('v1.2.3-rc.1', '1.2.3-rc.1')).toBeUndefined();
+    expect(tagProblem('v1.2.4', '1.2.3')).toMatch(/does not match/);
+    expect(tagProblem('1.2.3', '1.2.3')).toMatch(/not a release tag/);
   });
 });
