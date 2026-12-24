@@ -10,7 +10,8 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
-          include: ['packages/**/test/**/*.test.ts', 'apps/**/test/**/*.test.ts', 'scripts/test/**/*.test.ts'],
+          include: ['packages/**/test/**/*.test.ts', 'apps/**/test/**/*.test.ts', 'examples/**/test/**/*.test.ts', 'scripts/test/**/*.test.ts'],
+          setupFiles: ['./vitest.setup.ts'],
           exclude: ['**/node_modules/**', '**/.stryker-tmp/**', '**/*.integration.test.ts', '**/*.soak.test.ts', '**/fixtures/**'],
           expect,
         },

@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { canonicalToolDefinition, PortError, type ToolHost } from '@tutors-ai/core';
 import { describe, expect, it } from 'vitest';
+import { sha256 } from '../fakes/tool-host.ts';
 
 /** The server name every subject serves the kit's tools under. */
 export const KIT_SERVER = 'kit';
@@ -50,8 +50,6 @@ async function failure(promise: Promise<unknown>): Promise<PortError> {
   throw new Error('expected the call to fail');
 }
 
-const sha256 = (text: string) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
-
 /** The ToolHost contract. An adapter may be wired only when this passes. */
 export function toolHostContract(name: string, subject: ToolHostSubject): void {
   const timeout = subject.testTimeoutMs ?? 5_000;
@@ -71,7 +69,7 @@ export function toolHostContract(name: string, subject: ToolHostSubject): void {
     it('TH-002 digests the canonical definition, keeping the digest while it is unchanged and changing it when it changes', { timeout }, async () => {
       const host = await subject.working();
       const first = await host.listTools(KIT_SERVER, 5_000);
-      for (const { server: _server, digest, ...definition } of first) expect(digest).toBe(sha256(canonicalToolDefinition(definition)));
+      for (const { server: _server, digest, ...definition } of first) expect(digest).toBe(await sha256(canonicalToolDefinition(definition)));
       const again = await host.listTools(KIT_SERVER, 5_000);
       expect(again.map((d) => d.digest).sort()).toEqual(first.map((d) => d.digest).sort());
       const changed = await (await subject.changed()).listTools(KIT_SERVER, 5_000);

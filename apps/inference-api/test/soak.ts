@@ -9,6 +9,7 @@ import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ResilientLanguageModel } from '@tutors-ai/adapter-resilience';
 import { CONTRACT_VERSION, ContractPolicyProvider } from '@tutors-ai/contract';
+import type { Services } from '@tutors-ai/contract/http';
 import {
   ApplyRetentionService,
   AssistStudentService,
@@ -23,7 +24,7 @@ import {
   type RecordedEvidence,
 } from '@tutors-ai/core';
 import { aCoursePolicy, aMaterial, FAKE_MODEL, FakeIdentity, FixedClock, InMemoryCourseContent, InMemoryCoursePolicies, InMemoryInsightStore } from '@tutors-ai/testing';
-import { createHandler, type Services } from '../src/http.ts';
+import { createHandler } from '../src/http.ts';
 
 export interface Sample {
   readonly requests: number;
@@ -87,7 +88,11 @@ class ForgetfulMemory implements LearnerMemory {
 /** Answers at once, except one call in `failEvery`, which finds the server unreachable. */
 class FlakyModel implements LanguageModel {
   #calls = 0;
-  constructor(private readonly failEvery: number) {}
+  private readonly failEvery: number;
+
+  constructor(failEvery: number) {
+    this.failEvery = failEvery;
+  }
   async complete(request: CompletionRequest): Promise<Completion> {
     this.#calls += 1;
     if (this.#calls % this.failEvery === 0) throw new PortError('LanguageModel', 'unavailable', 'soak: refused');

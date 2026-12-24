@@ -46,6 +46,7 @@ packages/
     src/usecases/        one file per driving port
     spec/                EARS files, one per port
   contract/              @tutors-ai/contract 0.2: schemas, level policies, conformance messages, golden sets, the mapping to core
+  client/                the driving ports of a running service, over an injected fetch
   adapters/
     ollama/              LanguageModel: prompts, structured output, streaming, digest pinning
     resilience/          circuit breaker, retry and bulkhead around the model and each tool server
@@ -54,7 +55,7 @@ packages/
     tutors-json/         CourseContent and CoursePolicySource over a course's published tutors.json
     otel/                Telemetry over OpenTelemetry: spans, per-level metrics, nothing per learner
     system/              the system Clock
-  testing/               contract-test kits, fakes and builders, written against ports
+  testing/               contract-test kits, fakes and builders, written against ports, and a whole platform in memory
 docs/
   adr/                   architecture decision records
   c4/                    the C4 model as code (Structurizr DSL)
@@ -64,7 +65,9 @@ docs/
 apps/
   inference-api/         composition root for the request path, over HTTP, and its Containerfile
   insights-worker/       composition root for the nightly insights run, and its Containerfile
-scripts/                 the EARS gate, the dependency boundary check, the mutation gate
+examples/                a host that embeds the tutor, and a host that calls a running platform
+api/                     what each published package exports, as reviewed
+scripts/                 the gates, the package build, the install check and the planted mistakes
 infra/
   openshift/             kustomize base and staging/production overlays, network policies, model pin
   aws/                   ROSA HCP cluster, VPC, GPU pool and EFS in Terraform
@@ -82,10 +85,22 @@ up staging.
 | `contract` | `core` types, its own libraries | adapters, apps, testing |
 | `adapters/*` | `core` ports, its own client library | other adapters, contract, apps; the MCP SDK outside `adapters/mcp` and `adapters/memoryhub` |
 | `apps/*` | `core`, `contract`, any adapter | `infra` |
-| `evaluation` | `core`, `testing`, `contract` | adapters directly (it goes through the composition root) |
-| `testing` | `core` | adapters (fakes are written against ports) |
+| `evaluation` | `core`, `client`, `contract` | adapters directly (it goes through the composition root) |
+| `client` | `core`, `contract` | anything else: it is given its `fetch` |
+| `testing` | `core`, `contract` | adapters (fakes are written against ports) |
 
-`pnpm lint` enforces these through `scripts/check-boundaries.mjs`.
+`pnpm lint` enforces these through `scripts/check-boundaries.ts` and ESLint. Four rules hold what
+[ADR 0009](docs/adr/0009-packages-are-the-product.md) promises a host:
+
+| Rule | Says |
+| --- | --- |
+| `embeddable-no-node` | A published package imports no Node built-in and opens no connection but through the `fetch` it is given |
+| `packages-never-compose` | A published package reads no environment and imports no adapter |
+| `service-open-weight-only` | `apps/inference-api` composes open-weight models only |
+| Published surface | A change to an exported type shows in `api/`, and needs a new version once that one is released (`pnpm api:update`) |
+
+[docs/planted-mistakes.md](docs/planted-mistakes.md) records what each gate caught when ten mistakes
+were planted; `pnpm planted` plants them again.
 
 ## Working on it
 
@@ -137,7 +152,7 @@ docker compose --profile jobs down -v          # stop and delete the local data
 The images are `quay.io/<org>/tutors-ai-inference-api` and `quay.io/<org>/tutors-ai-insights-worker`
 (UBI 9 Node 22 minimal, non-root, one bundled file each). CI builds and smoke-tests both on every
 pull request and starts the compose stack end to end. Pushes to `main` publish `main` and
-`sha-<commit>`; a `v*` tag publishes the version (`v0.1.0` becomes `0.1.0`). Publishing needs the
+`sha-<commit>`; a `v*` tag publishes the version (`v0.2.0` becomes `0.2.0`). Publishing needs the
 repository secrets `QUAY_ROBOT_USERNAME` and `QUAY_ROBOT_TOKEN` (a quay.io robot account with
 write access); without them CI builds but pushes nothing. The organisation is the repository
 variable `QUAY_ORG` (default `tutors-sdk`, the name the OpenShift overlays use).
@@ -188,6 +203,19 @@ The model sits behind a circuit breaker, a bounded retry and a bulkhead (ADR 000
 pnpm --filter @tutors-ai/app-inference-api build && node apps/inference-api/dist/main.mjs
 podman build -f apps/inference-api/Containerfile -t tutors-ai-inference-api .
 ```
+
+### Calling it from a host
+
+`@tutors-ai/client` gives a host the same ports the core has, over a `fetch` it hands in:
+
+```ts
+const platform = createPlatformClient({ baseUrl, token, fetch, signal: () => AbortSignal.timeout(60_000) });
+const response = await platform.assist.assist({ learner, question });
+```
+
+One kit runs against the client and against the core in one process, so a host can move between them.
+A host's own tests take `fakePlatform()` from `@tutors-ai/testing`: the real use cases, policies and
+HTTP handler over fakes, with no model and no network.
 
 ### Insights
 

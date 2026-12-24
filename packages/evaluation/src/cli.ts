@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { toGoldenSet } from '@tutors-ai/contract';
 import { EvaluateCapabilityService, type AssistStudent, type Clock, type EvaluationReport } from '@tutors-ai/core';
-import { HttpAssistStudent } from './http-assist.ts';
+import { createPlatformClient } from '@tutors-ai/client';
 import { accepted, summarise } from './summary.ts';
 
 const USAGE = `Usage: tutors-ai-eval --api <inference API URL> --token-file <file> --golden <set.json> [--previous <report.json>] [--out <report.json>] [--max-latency-ms <n>]`;
@@ -28,11 +28,16 @@ export async function run(argv: readonly string[], deps: CliDeps = {}): Promise<
         previous: { type: 'string' },
         out: { type: 'string' },
         'max-latency-ms': { type: 'string', default: '30000' },
+        help: { type: 'boolean', default: false },
       },
     }).values;
   } catch (error) {
     log(`${(error as Error).message}\n${USAGE}`);
     return 2;
+  }
+  if (args.help) {
+    log(USAGE);
+    return 0;
   }
   const maxLatencyMs = Number(args['max-latency-ms']);
   const tokenFile = args['token-file'];
@@ -44,7 +49,7 @@ export async function run(argv: readonly string[], deps: CliDeps = {}): Promise<
   const set = toGoldenSet(JSON.parse(await readFile(args.golden, 'utf8')));
   const previous = args.previous === undefined ? undefined : (JSON.parse(await readFile(args.previous, 'utf8')) as EvaluationReport);
   const service = new EvaluateCapabilityService({
-    assist: (deps.assist ?? ((api, t) => new HttpAssistStudent(api, t)))(args.api, token),
+    assist: (deps.assist ?? ((api, t) => createPlatformClient({ baseUrl: api, token: t, fetch }).assist))(args.api, token),
     clock: deps.clock ?? { now: () => new Date() },
     config: { maxLatencyMs },
   });
@@ -52,8 +57,4 @@ export async function run(argv: readonly string[], deps: CliDeps = {}): Promise<
   if (args.out !== undefined) await writeFile(args.out, `${JSON.stringify(report, null, 2)}\n`);
   log(summarise(report));
   return accepted(report) ? 0 : 1;
-}
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  process.exitCode = await run(process.argv.slice(2));
 }

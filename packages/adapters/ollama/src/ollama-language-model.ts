@@ -22,7 +22,8 @@ export interface OllamaConfig {
    */
   readonly digest: string;
   readonly seed?: number;
-  readonly fetch?: typeof fetch;
+  /** Handed in, so a WebView host can pass its own HTTP client. */
+  readonly fetch: typeof fetch;
 }
 
 interface ChatResponseLine {
@@ -44,7 +45,7 @@ export class OllamaLanguageModel implements LanguageModel {
 
   constructor(config: OllamaConfig) {
     this.#config = config;
-    this.#fetch = config.fetch ?? fetch;
+    this.#fetch = config.fetch;
     const digest = config.digest.startsWith('sha256:') ? config.digest : `sha256:${config.digest}`;
     this.#identity = { name: config.model, digest };
   }

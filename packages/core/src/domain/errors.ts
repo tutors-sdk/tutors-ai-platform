@@ -12,23 +12,31 @@ export class PortError extends Error {
     return (error as { [PORT_ERROR]?: unknown } | null | undefined)?.[PORT_ERROR] === true;
   }
 
+  readonly port: string;
+  readonly kind: 'unavailable' | 'timeout' | 'invalid-response' | 'rejected';
+
   constructor(
-    readonly port: string,
-    readonly kind: 'unavailable' | 'timeout' | 'invalid-response' | 'rejected',
+    port: string,
+    kind: 'unavailable' | 'timeout' | 'invalid-response' | 'rejected',
     message: string,
   ) {
     super(message);
+    this.port = port;
+    this.kind = kind;
     this.name = 'PortError';
   }
 }
 
 /** Raised by a use case when its input breaks a domain rule. */
 export class DomainRuleViolation extends Error {
+  readonly rule: string;
+
   constructor(
-    readonly rule: string,
+    rule: string,
     message: string,
   ) {
     super(message);
+    this.rule = rule;
     this.name = 'DomainRuleViolation';
   }
 }

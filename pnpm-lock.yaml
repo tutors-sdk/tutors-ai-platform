@@ -17,9 +17,15 @@ importers:
       '@stryker-mutator/vitest-runner':
         specifier: ^10.0.0
         version: 10.0.0(@stryker-mutator/core@10.0.0(@types/node@22.20.5))(vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(vite@7.3.7(@types/node@22.20.5)))
+      '@tutors-ai/testing':
+        specifier: workspace:*
+        version: link:packages/testing
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       eslint:
         specifier: ^9.39.5
         version: 9.39.5
@@ -131,6 +137,39 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+
+  examples/embed:
+    dependencies:
+      '@tutors-ai/adapter-ollama':
+        specifier: workspace:*
+        version: link:../../packages/adapters/ollama
+      '@tutors-ai/adapter-tutors-json':
+        specifier: workspace:*
+        version: link:../../packages/adapters/tutors-json
+      '@tutors-ai/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
+      '@tutors-ai/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@tutors-ai/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
+
+  examples/remote:
+    dependencies:
+      '@tutors-ai/client':
+        specifier: workspace:*
+        version: link:../../packages/client
+      '@tutors-ai/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
+      '@tutors-ai/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@tutors-ai/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
 
   packages/adapters/mcp:
     dependencies:
@@ -249,6 +288,25 @@ importers:
         specifier: workspace:*
         version: link:../../testing
 
+  packages/client:
+    dependencies:
+      '@tutors-ai/contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@tutors-ai/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@stryker-mutator/core':
+        specifier: ^10.0.0
+        version: 10.0.0(@types/node@22.20.5)
+      '@stryker-mutator/vitest-runner':
+        specifier: ^10.0.0
+        version: 10.0.0(@stryker-mutator/core@10.0.0(@types/node@22.20.5))(vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(vite@7.3.7(@types/node@22.20.5)))
+      '@tutors-ai/testing':
+        specifier: workspace:*
+        version: link:../testing
+
   packages/contract:
     dependencies:
       '@tutors-ai/core':
@@ -282,6 +340,9 @@ importers:
 
   packages/evaluation:
     dependencies:
+      '@tutors-ai/client':
+        specifier: workspace:*
+        version: link:../client
       '@tutors-ai/contract':
         specifier: workspace:*
         version: link:../contract
@@ -301,6 +362,9 @@ importers:
 
   packages/testing:
     dependencies:
+      '@tutors-ai/contract':
+        specifier: workspace:*
+        version: link:../contract
       '@tutors-ai/core':
         specifier: workspace:*
         version: link:../core
@@ -308,7 +372,7 @@ importers:
         specifier: ^4.10.2
         version: 4.10.2
       vitest:
-        specifier: ^4.1.0
+        specifier: ^4.1.0 || ^5.0.0
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(vite@7.3.7(@types/node@22.20.5))
 
 packages:

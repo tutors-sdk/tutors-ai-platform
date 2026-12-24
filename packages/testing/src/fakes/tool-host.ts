@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import {
   canonicalToolDefinition,
   PortError,
@@ -10,9 +9,15 @@ import {
   type ToolPolicy,
 } from '@tutors-ai/core';
 
-/** `sha256:<hex>` of a definition's canonical form: the digest every ToolHost must give (TH-002). */
-export function toolDigest(definition: Omit<ToolDefinition, 'server' | 'digest'>): string {
-  return `sha256:${createHash('sha256').update(canonicalToolDefinition(definition)).digest('hex')}`;
+/** `sha256:<hex>` through Web Crypto, so the kits run where Node does not. */
+export async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return `sha256:${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** The digest of a definition's canonical form, which every ToolHost must give (TH-002). */
+export function toolDigest(definition: Omit<ToolDefinition, 'server' | 'digest'>): Promise<string> {
+  return sha256(canonicalToolDefinition(definition));
 }
 
 export interface FakeTool {
@@ -28,7 +33,7 @@ export interface FakeTool {
 }
 
 /** The definition a server would list for `tool`, digest included. */
-export function aToolDefinition(server: string, tool: FakeTool): ToolDefinition {
+export async function aToolDefinition(server: string, tool: FakeTool): Promise<ToolDefinition> {
   const definition = {
     name: tool.name,
     ...(tool.title === undefined ? {} : { title: tool.title }),
@@ -36,7 +41,7 @@ export function aToolDefinition(server: string, tool: FakeTool): ToolDefinition 
     inputSchema: tool.inputSchema ?? { type: 'object', properties: {} },
     readOnly: tool.readOnly ?? true,
   };
-  return { server, ...definition, digest: toolDigest(definition) };
+  return { server, ...definition, digest: await toolDigest(definition) };
 }
 
 /** A grant for exactly this definition. */
@@ -76,7 +81,7 @@ export class FakeToolHost implements ToolHost {
   }
 
   /** The definition this host lists for a tool, for writing grants. */
-  definition(server: string, name: string): ToolDefinition {
+  async definition(server: string, name: string): Promise<ToolDefinition> {
     const tool = this.#servers.get(server)?.find((t) => t.name === name);
     if (tool === undefined) throw new Error(`no tool ${server}/${name}`);
     return aToolDefinition(server, tool);
@@ -84,7 +89,7 @@ export class FakeToolHost implements ToolHost {
 
   async listTools(server: string, timeoutMs: number): Promise<readonly ToolDefinition[]> {
     this.listings.push({ server, timeoutMs });
-    return this.#reach(server).map((tool) => aToolDefinition(server, tool));
+    return Promise.all(this.#reach(server).map((tool) => aToolDefinition(server, tool)));
   }
 
   async callTool(call: ToolHostCall): Promise<ToolHostResult> {

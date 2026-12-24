@@ -8,6 +8,7 @@ import type {
   LearnerContext,
   NewEvidence,
   PublishedPolicy,
+  RecordedEvidence,
   RetentionBoundary,
   RetentionResult,
 } from '@tutors-ai/core';
@@ -34,8 +35,11 @@ function defined<T extends object>(value: T): { [K in keyof T]: Exclude<T[K], un
 }
 
 export class ContractViolation extends Error {
-  constructor(readonly issues: readonly { readonly path: string; readonly message: string }[]) {
+  readonly issues: readonly { readonly path: string; readonly message: string }[];
+
+  constructor(issues: readonly { readonly path: string; readonly message: string }[]) {
     super(`does not satisfy @tutors-ai/contract ${CONTRACT_VERSION}: ${issues.map((i) => `${i.path} ${i.message}`).join('; ')}`);
+    this.issues = issues;
     this.name = 'ContractViolation';
   }
 }
@@ -121,6 +125,37 @@ export function toNewEvidence(input: unknown, source: string): NewEvidence {
     retention: dto.retention,
     detail: dto.type === 'draft-reviewed' ? { decision: dto.decision } : { helped: dto.helped ? 'yes' : 'no' },
   };
+}
+
+/** Core → contract: what a host observed, for clients. Who observed it is not sent: the platform knows who called. */
+export function fromNewEvidence({ type, learnerId, sessionId, courseId, route, stepId, observedAt, retention, depth, detail }: NewEvidence): RecordEvidenceRequest {
+  const helped = detail?.['helped'];
+  return parse(
+    RecordEvidenceRequest,
+    defined({
+      contractVersion: CONTRACT_VERSION,
+      type,
+      learnerId,
+      sessionId,
+      place: defined({ courseId, route, stepId }),
+      observedAt: Number.isNaN(observedAt.getTime()) ? '' : observedAt.toISOString(),
+      retention,
+      depth,
+      decision: detail?.['decision'],
+      // Anything but yes or no is left for the schema to refuse.
+      helped: helped === 'yes' ? true : helped === 'no' ? false : helped,
+    }),
+  );
+}
+
+/** Core → contract: the receipt for recorded evidence. */
+export function toRecordEvidenceResponse({ sequence, recordedAt }: RecordedEvidence): RecordEvidenceResponse {
+  return { contractVersion: CONTRACT_VERSION, sequence, recordedAt: recordedAt.toISOString() };
+}
+
+/** Core → contract: a wire retention request, for clients. */
+export function fromRetentionBoundary(boundary: RetentionBoundary): RetentionRequest {
+  return { contractVersion: CONTRACT_VERSION, boundary };
 }
 
 /** Contract → core: validates a wire retention request and builds the boundary. */

@@ -27,7 +27,7 @@ async function portError(promise: Promise<unknown>): Promise<PortError> {
 describe('OllamaLanguageModel', () => {
   it('pins temperature and seed, sends the structured schema bounded by depth, and names the prompt version', async () => {
     const server = await stub();
-    const model = new OllamaLanguageModel({ baseUrl: server.url, model: STUB_MODEL, digest: `sha256:${STUB_DIGEST}`, seed: 7 });
+    const model = new OllamaLanguageModel({ baseUrl: server.url, model: STUB_MODEL, digest: `sha256:${STUB_DIGEST}`, seed: 7, fetch });
     const completion = await model.complete(aCompletionRequest());
     expect(server.requests[0]).toMatchObject({
       model: STUB_MODEL,
@@ -60,28 +60,28 @@ describe('OllamaLanguageModel', () => {
 
   it('refuses to answer when the served weights do not match the pinned digest', async () => {
     const server = await stub();
-    const model = new OllamaLanguageModel({ baseUrl: server.url, model: STUB_MODEL, digest: 'sha256:' + '0'.repeat(64) });
+    const model = new OllamaLanguageModel({ baseUrl: server.url, model: STUB_MODEL, digest: 'sha256:' + '0'.repeat(64), fetch });
     expect((await portError(model.complete(aCompletionRequest()))).kind).toBe('rejected');
     expect(server.requests).toHaveLength(0);
   });
 
   it('reports a model that is not loaded as unavailable', async () => {
     const server = await stub();
-    const model = new OllamaLanguageModel({ baseUrl: server.url, model: 'missing:1b', digest: STUB_DIGEST });
+    const model = new OllamaLanguageModel({ baseUrl: server.url, model: 'missing:1b', digest: STUB_DIGEST, fetch });
     expect((await portError(model.complete(aCompletionRequest()))).kind).toBe('unavailable');
   });
 
   it('reports output that is not the response schema as an invalid response', async () => {
     for (const reply of ['not json', JSON.stringify({ depth: 'essay', citations: [], text: 'x' }), JSON.stringify({ depth: 'hint', citations: [1], text: 'x' }), JSON.stringify({ depth: 'hint', citations: [], text: '' })]) {
       const server = await stub({ reply: () => reply });
-      const model = new OllamaLanguageModel({ baseUrl: server.url, model: STUB_MODEL, digest: STUB_DIGEST });
+      const model = new OllamaLanguageModel({ baseUrl: server.url, model: STUB_MODEL, digest: STUB_DIGEST, fetch });
       expect((await portError(model.complete(aCompletionRequest()))).kind).toBe('invalid-response');
     }
   });
 
   it('streams only the decoded answer text, not the JSON around it', async () => {
     const server = await stub();
-    const model = new OllamaLanguageModel({ baseUrl: server.url, model: STUB_MODEL, digest: STUB_DIGEST });
+    const model = new OllamaLanguageModel({ baseUrl: server.url, model: STUB_MODEL, digest: STUB_DIGEST, fetch });
     const deltas: string[] = [];
     for await (const chunk of model.stream(aCompletionRequest())) if (chunk.kind === 'delta') deltas.push(chunk.text);
     expect(deltas.length).toBeGreaterThan(3);

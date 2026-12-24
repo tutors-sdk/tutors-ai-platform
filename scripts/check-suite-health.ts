@@ -51,7 +51,7 @@ export function lintTestFile(file: string, source: string): Finding[] {
 
 export function testFiles(root = ROOT): string[] {
   const isTest = (p: string) => /\/test\/.+\.ts$/.test(p);
-  return [...walk(join(root, 'packages'), isTest), ...walk(join(root, 'apps'), isTest), ...walk(join(root, 'scripts/test'), (p) => p.endsWith('.ts'))];
+  return [...walk(join(root, 'packages'), isTest), ...walk(join(root, 'apps'), isTest), ...walk(join(root, 'examples'), isTest), ...walk(join(root, 'scripts/test'), (p) => p.endsWith('.ts'))];
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -28,7 +28,11 @@ class ReferenceBreaker implements Breaker {
   protected failures = 0;
   protected openedAt = 0;
   protected probing = false;
-  constructor(protected readonly clock: Clock) {}
+  protected readonly clock: Clock;
+
+  constructor(clock: Clock) {
+    this.clock = clock;
+  }
 
   admits(): boolean {
     if (this.state === 'open') return this.clock.now - this.openedAt >= RESET_MS;

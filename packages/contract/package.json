@@ -7,6 +7,7 @@
   "description": "The versioned seam between the hosts and the platform: request and response schemas, level policies, the course policy a lecturer writes, conformance messages, and the mapping to the core.",
   "exports": {
     ".": "./src/index.ts",
+    "./http": "./src/http.ts",
     "./conformance": "./src/conformance.ts",
     "./schema.json": "./schema/0.2.json"
   },

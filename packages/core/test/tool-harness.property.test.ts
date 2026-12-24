@@ -111,7 +111,7 @@ function agreesWithModel(open: Opener) {
         return fake.callTool(call);
       },
     };
-    const policy: ToolPolicy = aToolPolicy({ grants: [aGrant(fake.definition('docs', 'search'))], maxCalls, callTimeoutMs: CALL_TIMEOUT_MS, exchangeBudgetMs: BUDGET_MS });
+    const policy: ToolPolicy = aToolPolicy({ grants: [aGrant(await fake.definition('docs', 'search'))], maxCalls, callTimeoutMs: CALL_TIMEOUT_MS, exchangeBudgetMs: BUDGET_MS });
     const session = await open({ host, audit, clock }, { learner: aLearner(), policy: aPolicy({ tools: policy }) });
     const outcomes: unknown[] = [];
     for (const step of run) {

@@ -13,10 +13,16 @@ interface Attempt {
 /** A model that honours the timeout it is given, answering each attempt as scripted. */
 class ScriptedModel implements LanguageModel {
   readonly attempts: { timeoutMs: number; result: Attempt['result'] | 'timeout' }[] = [];
+  private readonly timer: ManualTimer;
+  private readonly script: readonly Attempt[];
+
   constructor(
-    private readonly timer: ManualTimer,
-    private readonly script: readonly Attempt[],
-  ) {}
+    timer: ManualTimer,
+    script: readonly Attempt[],
+  ) {
+    this.timer = timer;
+    this.script = script;
+  }
   async complete(request: CompletionRequest): Promise<Completion> {
     const step = this.script[this.attempts.length % this.script.length]!;
     const timedOut = step.latencyMs > request.timeoutMs;
@@ -33,10 +39,16 @@ class ScriptedModel implements LanguageModel {
 
 /** A decorator that retries with the full timeout every time: what RES-011 forbids. */
 class NaiveRetry implements LanguageModel {
+  private readonly inner: LanguageModel;
+  private readonly retries: number;
+
   constructor(
-    private readonly inner: LanguageModel,
-    private readonly retries: number,
-  ) {}
+    inner: LanguageModel,
+    retries: number,
+  ) {
+    this.inner = inner;
+    this.retries = retries;
+  }
   async complete(request: CompletionRequest): Promise<Completion> {
     for (let attempt = 0; ; attempt += 1) {
       try {

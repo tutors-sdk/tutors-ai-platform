@@ -1,0 +1,47 @@
+{
+  "type": "course",
+  "id": "loops-101",
+  "route": "/",
+  "title": "Loops 101",
+  "contentMd": "# Loops 101",
+  "los": [
+    {
+      "type": "topic",
+      "id": "topic-01-loops",
+      "route": "/topic/{{COURSEURL}}/topic-01-loops",
+      "title": "Loops",
+      "contentMd": "# Loops",
+      "los": [
+        {
+          "type": "lab",
+          "id": "book-a",
+          "route": "/lab/{{COURSEURL}}/topic-01-loops/book-a",
+          "title": "Lab 1: While loops",
+          "contentMd": "# While loops",
+          "los": [
+            {
+              "type": "step",
+              "id": "01",
+              "route": "/lab/{{COURSEURL}}/topic-01-loops/book-a/01",
+              "title": "A loop that ends",
+              "contentMd": "# A loop that ends\n\nA while loop runs until its condition is false, so something inside the loop must change the condition."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "topic",
+      "id": "topic-02-exam",
+      "route": "/topic/{{COURSEURL}}/topic-02-exam",
+      "title": "Sample exam",
+      "contentMd": "# Sample exam\n\nWrite a while loop that counts down from ten."
+    }
+  ],
+  "ai": {
+    "contract": "0.2",
+    "level": "first-year",
+    "hints": "direct",
+    "rules": [{ "where": "topic-02-exam", "hints": "off" }]
+  }
+}

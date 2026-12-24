@@ -18,11 +18,11 @@ afterAll(async () => {
   await slow.close();
 });
 
-const model = (baseUrl: () => string) => () => new OllamaLanguageModel({ baseUrl: baseUrl(), model: STUB_MODEL, digest: STUB_DIGEST });
+const model = (baseUrl: () => string) => () => new OllamaLanguageModel({ baseUrl: baseUrl(), model: STUB_MODEL, digest: STUB_DIGEST, fetch });
 
 languageModelContract('OllamaLanguageModel (stub server)', {
   working: model(() => fast.url),
-  unreachable: () => new OllamaLanguageModel({ baseUrl: 'http://127.0.0.1:1', model: STUB_MODEL, digest: STUB_DIGEST }),
+  unreachable: () => new OllamaLanguageModel({ baseUrl: 'http://127.0.0.1:1', model: STUB_MODEL, digest: STUB_DIGEST, fetch }),
   slow: model(() => slow.url),
   slowerThanMs: 400,
 });

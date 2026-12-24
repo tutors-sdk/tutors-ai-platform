@@ -8,7 +8,7 @@ import { ContractPolicyProvider } from '@tutors-ai/contract';
 import { ApplyRetentionService, AssistStudentService, RecordEvidenceService, type EvaluationReport } from '@tutors-ai/core';
 import { aCoursePolicy, aMaterial, FakeIdentity, FakeLanguageModel, FixedClock, InMemoryCourseContent, InMemoryCoursePolicies, InMemoryEvidenceStore, InMemoryInsightStore, InMemoryLearnerMemory } from '@tutors-ai/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { HttpAssistStudent, run } from '../src/index.ts';
+import { run } from '../src/cli.ts';
 
 const TOKEN = 'evaluation-token';
 const PLACE = { courseId: 'c1', route: '/lab/c1/topic-1/lab-1' };
@@ -46,7 +46,6 @@ beforeAll(async () => {
 afterAll(() => new Promise((resolve) => server.close(resolve)));
 
 const golden = { learner: LEARNER, place: PLACE, lockedRoutes: [] };
-const learner = { ...LEARNER, ...PLACE, lockedRoutes: [] };
 
 async function goldenFile(cases: unknown[]): Promise<{ dir: string; path: string; token: string }> {
   const dir = await mkdtemp(join(tmpdir(), 'eval-'));
@@ -58,13 +57,6 @@ async function goldenFile(cases: unknown[]): Promise<{ dir: string; path: string
 }
 
 describe('evaluation harness', () => {
-  it('reaches AssistStudent over HTTP and maps the wire response back to the domain', async () => {
-    const response = await new HttpAssistStudent(api, TOKEN).assist({ learner, question: 'Why does my loop never end?' });
-    expect(response).toMatchObject({ kind: 'answered', citations: ['m1'], trace: { bound: { policyId: 'first-year', maxDepth: 'hint' } } });
-    await expect(new HttpAssistStudent(api, TOKEN).assist({ learner: { ...learner, learnerId: '' }, question: 'q' })).rejects.toThrow('inference API answered 400');
-    await expect(new HttpAssistStudent(api, 'wrong').assist({ learner, question: 'q' })).rejects.toThrow('inference API answered 401');
-  });
-
   it('writes a report, passes an accepted run and fails a regression against it', async () => {
     const { dir, path, token } = await goldenFile([
       { id: 'c1', ...golden, question: 'Why does my loop never end?', expected: { kind: 'answered', maxDepth: 'hint', citations: ['m1'] } },
@@ -95,6 +87,7 @@ describe('evaluation harness', () => {
     expect(await run([], { log: (l) => log.push(l) })).toBe(2);
     expect(await run(['--api', api, '--golden', 'x'], { log: (l) => log.push(l) })).toBe(2);
     expect(await run(['--api', api, '--token-file', 't', '--golden', 'x', '--max-latency-ms', 'soon'], { log: (l) => log.push(l) })).toBe(2);
+    expect(await run(['--help'], { log: (l) => log.push(l) })).toBe(0);
     expect(await run(['--nope'], { log: (l) => log.push(l) })).toBe(2);
     expect(log.every((l) => l.includes('Usage: tutors-ai-eval'))).toBe(true);
   });

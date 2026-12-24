@@ -13,7 +13,11 @@ interface Subject {
 class FlawedBulkhead implements Subject {
   #active = 0;
   #queue: { wake: () => void; cancelled: boolean }[] = [];
-  constructor(private readonly flaw: 'lifo' | 'unbounded-queue' | 'abandoned-place-lost') {}
+  private readonly flaw: 'lifo' | 'unbounded-queue' | 'abandoned-place-lost';
+
+  constructor(flaw: 'lifo' | 'unbounded-queue' | 'abandoned-place-lost') {
+    this.flaw = flaw;
+  }
   enter(): Entry | undefined {
     if (this.#active < OPTIONS.maxConcurrent) {
       this.#active += 1;

@@ -1,10 +1,11 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { CONTRACT_VERSION, ContractPolicyProvider } from '@tutors-ai/contract';
+import { MAX_BODY_BYTES, type Services } from '@tutors-ai/contract/http';
 import { ApplyRetentionService, AssistStudentService, PortError, RecordEvidenceService } from '@tutors-ai/core';
 import { aCoursePolicy, aMaterial, FakeIdentity, FakeLanguageModel, FixedClock, InMemoryCourseContent, InMemoryCoursePolicies, InMemoryEvidenceStore, InMemoryInsightStore, InMemoryLearnerMemory } from '@tutors-ai/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createHandler, MAX_BODY_BYTES, type Services } from '../src/http.ts';
+import { createHandler } from '../src/http.ts';
 
 const TOKEN = 'reader-token';
 const authorization = `Bearer ${TOKEN}`;
