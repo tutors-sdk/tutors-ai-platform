@@ -106,7 +106,7 @@ were planted; `pnpm planted` plants them again.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how a port, an adapter or a contract change is added.
 
-Requires Node 22 and pnpm 10.
+Requires Node 22 or later (CI runs 26) and pnpm 11.
 
 ```sh
 pnpm install
@@ -243,8 +243,8 @@ evaluation harness, and every one is labelled as produced by a model.
   temperature to zero and a seed, and assert on structure, never wording. Only the evaluation
   harness judges wording, over a set, with a tolerance.
 
-Vitest is held at 4.x because the Stryker Vitest runner does not activate mutants under Vitest 5
-yet; every mutant survives silently there. Re-check before upgrading.
+Vitest 5 needs Stryker 10.1 or later: an older runner activates no mutants there, and every one
+survives silently. The floors catch that, because a package at 100% would fall to nothing.
 
 ## Design
 

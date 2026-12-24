@@ -9,7 +9,7 @@ FROM ${BUILD_IMAGE} AS build
 USER 0
 WORKDIR /src
 # Dependencies first, so source edits reuse the cached store.
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # pnpm at the exact version package.json names (UBI's Node ships without corepack).
 RUN npm install -g "$(node -p 'require("./package.json").packageManager')" && pnpm fetch --frozen-lockfile
 COPY . .

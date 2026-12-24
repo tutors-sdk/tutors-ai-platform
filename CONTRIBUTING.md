@@ -6,7 +6,7 @@ with its guide in `docs/projects/`.
 
 ## Setup
 
-Node 22 and pnpm 10.
+Node 22 or later and pnpm 11.
 
 ```sh
 pnpm install
