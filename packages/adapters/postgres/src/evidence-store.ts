@@ -81,7 +81,7 @@ export class PostgresEvidenceStore implements EvidenceStore {
   }
 
   async courses(): Promise<readonly string[]> {
-    const { rows } = await this.#sql.query<{ course_id: string }>(`select distinct course_id from ${this.#table} order by course_id collate "C"`);
+    const { rows } = await this.#sql.query<{ course_id: string }>(`select course_id from ${this.#table} group by course_id order by course_id collate "C"`);
     return rows.map((r) => r.course_id);
   }
 
