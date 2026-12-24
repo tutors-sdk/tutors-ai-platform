@@ -4,12 +4,12 @@
 // for a browser and answers a question with no Node global in reach. CI runs this on each supported
 // Node. See docs/releasing.md.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
 import { build } from 'esbuild';
-import { stageOf } from './build-packages.ts';
+import { packPackages } from './build-packages.ts';
 import { manifest, PUBLISHED } from './lib/packages.ts';
 import { ROOT } from './lib/source.ts';
 
@@ -35,16 +35,7 @@ function expectOutput(what: string, output: string, parts: readonly string[]): v
 function install(): void {
   const tarballs = join(home, 'tarballs');
   mkdirSync(tarballs);
-  for (const dir of PUBLISHED) run('npm', ['pack', '--silent', '--pack-destination', tarballs], stageOf(dir));
-  const files = readdirSync(tarballs);
-  const dependencies = Object.fromEntries(
-    PUBLISHED.map((dir) => {
-      const { name, version } = manifest(dir);
-      const file = `${name.replace('@', '').replace('/', '-')}-${version}.tgz`;
-      if (!files.includes(file)) throw new Error(`npm pack did not write ${file}`);
-      return [name, `file:tarballs/${file}`];
-    }),
-  );
+  const dependencies = Object.fromEntries(packPackages(tarballs).map(({ name, asset }) => [name, `file:tarballs/${asset}`]));
   writeFileSync(join(home, 'package.json'), JSON.stringify({ name: 'a-host', private: true, type: 'module', dependencies }, null, 2));
   for (const example of EXAMPLES) cpSync(join(ROOT, 'examples', example), join(home, example), { recursive: true, filter: (path) => !path.includes('node_modules') && !path.endsWith('/test') });
   run('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts'], home);

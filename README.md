@@ -152,7 +152,8 @@ docker compose --profile jobs down -v          # stop and delete the local data
 The images are `quay.io/<org>/tutors-ai-inference-api` and `quay.io/<org>/tutors-ai-insights-worker`
 (UBI 9 Node 22 minimal, non-root, one bundled file each). CI builds and smoke-tests both on every
 pull request and starts the compose stack end to end. Pushes to `main` publish `main` and
-`sha-<commit>`; a `v*` tag publishes the version (`v0.2.0` becomes `0.2.0`). Publishing needs the
+`sha-<commit>`; a `v*` tag publishes the version (`v0.2.0` becomes `0.2.0`)
+and the npm packages ([docs/releasing.md](docs/releasing.md)). Publishing needs the
 repository secrets `QUAY_ROBOT_USERNAME` and `QUAY_ROBOT_TOKEN` (a quay.io robot account with
 write access); without them CI builds but pushes nothing. The organisation is the repository
 variable `QUAY_ORG` (default `tutors-sdk`, the name the OpenShift overlays use).

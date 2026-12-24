@@ -4,7 +4,8 @@
 // The workspace itself runs from source and never reads this. See docs/releasing.md.
 //
 //   node scripts/build-packages.ts
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import ts from 'typescript';
 import { COMMAND_LINES, manifest, PUBLISHED, releaseVersion, type Manifest } from './lib/packages.ts';
@@ -107,6 +108,17 @@ export function buildPackages(): string {
     built.push(dir);
   }
   return version;
+}
+
+/** Packs every staged package into `destination`, exactly as npm will hold it. */
+export function packPackages(destination: string): { readonly name: string; readonly asset: string }[] {
+  return PUBLISHED.map((dir) => {
+    const { name, version } = manifest(dir);
+    execFileSync('npm', ['pack', '--silent', '--pack-destination', destination], { cwd: stageOf(dir), stdio: 'pipe' });
+    const asset = `${name.replace('@', '').replace('/', '-')}-${version}.tgz`;
+    if (!existsSync(join(destination, asset))) throw new Error(`npm pack did not write ${asset}`);
+    return { name, asset };
+  });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
