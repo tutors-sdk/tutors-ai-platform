@@ -209,4 +209,4 @@ regime, infrastructure and roadmap) is maintained as a Claude Doc by the project
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE), as Tutors and Tutors Studio are ([ADR 0009](docs/adr/0009-packages-are-the-product.md)).

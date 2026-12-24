@@ -2,7 +2,7 @@
   "name": "@tutors-ai/adapter-system",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "Adapters over the host itself: the system Clock.",
   "exports": {

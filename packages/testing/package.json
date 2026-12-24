@@ -2,7 +2,7 @@
   "name": "@tutors-ai/testing",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "Port contract-test kits, fakes and builders. Written against ports, never vendors.",
   "exports": {

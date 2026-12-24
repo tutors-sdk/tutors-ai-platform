@@ -2,7 +2,7 @@
   "name": "@tutors-ai/adapter-mcp",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "ToolHost over the Model Context Protocol: MCP tool servers reached over Streamable HTTP with the official SDK.",
   "exports": {

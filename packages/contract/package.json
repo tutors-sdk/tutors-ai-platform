@@ -2,7 +2,7 @@
   "name": "@tutors-ai/contract",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "@tutors/ai-contract 0.1 (request and response schemas, capability levels, MemoryScope, evidence types) and the contract adapter that maps it to core.",
   "exports": {

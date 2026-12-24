@@ -2,7 +2,7 @@
   "name": "@tutors-ai/app-inference-api",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "Composition root for the request path: AssistStudent, RecordEvidence and ApplyRetention over HTTP.",
   "scripts": {

@@ -2,7 +2,7 @@
   "name": "@tutors-ai/adapter-otel",
   "version": "0.1.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "MIT",
   "type": "module",
   "description": "Telemetry adapter for OpenTelemetry: spans and per-level model metrics, never per learner.",
   "exports": {
