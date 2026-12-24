@@ -26,7 +26,7 @@ describe('the operator tools command', () => {
   it('lists each tool with the grant that would pin it and whether the harness could offer it', async () => {
     const s = subject();
     expect(await s.run('list', 'glossary')).toBe(0);
-    const echo = s.host.definition('glossary', 'echo');
+    const echo = await s.host.definition('glossary', 'echo');
     expect(s.printed()[0]).toEqual({
       grant: { server: 'glossary', tool: 'echo', digest: echo.digest },
       readOnly: true,
@@ -51,7 +51,7 @@ describe('the operator tools command', () => {
       {
         server: 'glossary',
         tool: 'echo',
-        digest: s.host.definition('glossary', 'echo').digest,
+        digest: (await s.host.definition('glossary', 'echo')).digest,
         outcome: { kind: 'result', text: '{"text":"loop"}', isError: false, truncated: false, omittedParts: 0 },
       },
     ]);
@@ -109,8 +109,8 @@ describe('the operator tools command', () => {
     });
   }
 
-  it('grants exactly the one tool, for one call, within the timeout', () => {
-    const echo = new FakeToolHost({ glossary: [KIT_TOOLS.echo] }).definition('glossary', 'echo');
+  it('grants exactly the one tool, for one call, within the timeout', async () => {
+    const echo = await new FakeToolHost({ glossary: [KIT_TOOLS.echo] }).definition('glossary', 'echo');
     expect(checkPolicy(echo, 4_000).tools).toEqual({
       grants: [{ server: 'glossary', tool: 'echo', digest: echo.digest }],
       maxCalls: 1,

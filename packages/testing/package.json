@@ -9,6 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@tutors-ai/contract": "workspace:*",
     "@tutors-ai/core": "workspace:*",
     "fast-check": "^4.10.2"
   },

@@ -22,3 +22,5 @@ export * from './fakes/tool-audit.ts';
 export * from './fakes/tool-host.ts';
 export * from './kits/tool-audit.ts';
 export * from './kits/tool-host.ts';
+export * from './fakes/platform.ts';
+export * from './kits/platform.ts';

@@ -46,6 +46,7 @@ packages/
     src/usecases/        one file per driving port
     spec/                EARS files, one per port
   contract/              @tutors-ai/contract 0.2: schemas, level policies, conformance messages, golden sets, the mapping to core
+  client/                the driving ports of a running service, over an injected fetch
   adapters/
     ollama/              LanguageModel: prompts, structured output, streaming, digest pinning
     resilience/          circuit breaker, retry and bulkhead around the model and each tool server
@@ -54,7 +55,7 @@ packages/
     tutors-json/         CourseContent and CoursePolicySource over a course's published tutors.json
     otel/                Telemetry over OpenTelemetry: spans, per-level metrics, nothing per learner
     system/              the system Clock
-  testing/               contract-test kits, fakes and builders, written against ports
+  testing/               contract-test kits, fakes and builders, written against ports, and a whole platform in memory
 docs/
   adr/                   architecture decision records
   c4/                    the C4 model as code (Structurizr DSL)
@@ -82,8 +83,9 @@ up staging.
 | `contract` | `core` types, its own libraries | adapters, apps, testing |
 | `adapters/*` | `core` ports, its own client library | other adapters, contract, apps; the MCP SDK outside `adapters/mcp` and `adapters/memoryhub` |
 | `apps/*` | `core`, `contract`, any adapter | `infra` |
-| `evaluation` | `core`, `testing`, `contract` | adapters directly (it goes through the composition root) |
-| `testing` | `core` | adapters (fakes are written against ports) |
+| `evaluation` | `core`, `client`, `contract` | adapters directly (it goes through the composition root) |
+| `client` | `core`, `contract` | anything else: it is given its `fetch` |
+| `testing` | `core`, `contract` | adapters (fakes are written against ports) |
 
 `pnpm lint` enforces these through `scripts/check-boundaries.mjs`.
 
@@ -188,6 +190,19 @@ The model sits behind a circuit breaker, a bounded retry and a bulkhead (ADR 000
 pnpm --filter @tutors-ai/app-inference-api build && node apps/inference-api/dist/main.mjs
 podman build -f apps/inference-api/Containerfile -t tutors-ai-inference-api .
 ```
+
+### Calling it from a host
+
+`@tutors-ai/client` gives a host the same ports the core has, over a `fetch` it hands in:
+
+```ts
+const platform = createPlatformClient({ baseUrl, token, fetch, signal: () => AbortSignal.timeout(60_000) });
+const response = await platform.assist.assist({ learner, question });
+```
+
+One kit runs against the client and against the core in one process, so a host can move between them.
+A host's own tests take `fakePlatform()` from `@tutors-ai/testing`: the real use cases, policies and
+HTTP handler over fakes, with no model and no network.
 
 ### Insights
 

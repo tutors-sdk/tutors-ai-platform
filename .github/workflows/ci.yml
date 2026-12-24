@@ -58,7 +58,7 @@ jobs:
           SOAK_REQUESTS: 10000
 
   mutation:
-    name: Mutation score (core, resilience, Ollama, MCP)
+    name: Mutation score (core, client, resilience, Ollama, MCP)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +78,7 @@ jobs:
           name: mutation-report
           path: |
             packages/core/reports/mutation/
+            packages/client/reports/mutation/
             packages/adapters/resilience/reports/mutation/
             packages/adapters/ollama/reports/mutation/
             packages/adapters/mcp/reports/mutation/

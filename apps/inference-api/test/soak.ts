@@ -9,6 +9,7 @@ import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ResilientLanguageModel } from '@tutors-ai/adapter-resilience';
 import { CONTRACT_VERSION, ContractPolicyProvider } from '@tutors-ai/contract';
+import type { Services } from '@tutors-ai/contract/http';
 import {
   ApplyRetentionService,
   AssistStudentService,
@@ -23,7 +24,7 @@ import {
   type RecordedEvidence,
 } from '@tutors-ai/core';
 import { aCoursePolicy, aMaterial, FAKE_MODEL, FakeIdentity, FixedClock, InMemoryCourseContent, InMemoryCoursePolicies, InMemoryInsightStore } from '@tutors-ai/testing';
-import { createHandler, type Services } from '../src/http.ts';
+import { createHandler } from '../src/http.ts';
 
 export interface Sample {
   readonly requests: number;

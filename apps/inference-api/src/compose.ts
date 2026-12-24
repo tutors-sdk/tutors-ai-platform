@@ -5,12 +5,12 @@ import { startOtel } from '@tutors-ai/adapter-otel';
 import { migrate, PostgresEvidenceStore, PostgresInsightStore, PostgresLearnerMemory, PostgresToolAudit, type SqlClient } from '@tutors-ai/adapter-postgres';
 import { deadline, SystemClock } from '@tutors-ai/adapter-system';
 import { ContractPolicyProvider } from '@tutors-ai/contract';
+import type { Services } from '@tutors-ai/contract/http';
 import { ApplyRetentionService, AssistStudentService, NO_TELEMETRY, RecordEvidenceService, ToolHarness, type Clock, type Telemetry } from '@tutors-ai/core';
 import pg from 'pg';
 import type { Config } from './config.ts';
 import { composeCourses } from './courses.ts';
 import { ConfiguredHosts } from './hosts.ts';
-import type { Services } from './http.ts';
 
 export interface Composed {
   readonly services: Services;

@@ -9,8 +9,9 @@ A hexagon. Imports point inwards only, and `pnpm lint` fails on one that does no
 | Path | Holds | May import |
 | --- | --- | --- |
 | `packages/core` | domain, ports, use cases | nothing |
-| `packages/contract` | wire schemas, level policies, golden sets | core, zod |
-| `packages/testing` | contract kits, fakes, builders | core |
+| `packages/contract` | wire schemas, the HTTP handler, level policies, golden sets | core, zod |
+| `packages/client` | the driving ports of a running service | core, contract |
+| `packages/testing` | contract kits, fakes, builders | core, contract |
 | `packages/adapters/<name>` | one technology behind a port | core and its own client library |
 | `apps/*` | composition roots: the only code that reads the environment or picks an adapter | anything but `infra` |
 

@@ -28,7 +28,12 @@ const LAYERS = [
   {
     dir: 'packages/testing',
     forbid: (s) =>
-      WORKSPACE.test(s) && s !== '@tutors-ai/core' ? 'testing may import core only; fakes are written against ports' : null,
+      WORKSPACE.test(s) && !/^@tutors-ai\/(core|contract)(\/|$)/.test(s) ? 'testing may import core and contract only; fakes are written against ports' : null,
+  },
+  {
+    dir: 'packages/client',
+    forbid: (s) =>
+      /^@tutors-ai\/(core|contract)(\/|$)/.test(s) || s.startsWith('.') ? null : 'the client imports core and contract only, and reaches the network through the fetch it is given',
   },
   {
     dir: 'packages/evaluation',

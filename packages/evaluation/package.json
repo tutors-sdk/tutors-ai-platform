@@ -16,6 +16,7 @@
     "eval": "pnpm -s build && node dist/cli.mjs"
   },
   "dependencies": {
+    "@tutors-ai/client": "workspace:*",
     "@tutors-ai/contract": "workspace:*",
     "@tutors-ai/core": "workspace:*"
   },

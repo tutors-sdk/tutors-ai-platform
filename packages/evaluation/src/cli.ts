@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { toGoldenSet } from '@tutors-ai/contract';
 import { EvaluateCapabilityService, type AssistStudent, type Clock, type EvaluationReport } from '@tutors-ai/core';
-import { HttpAssistStudent } from './http-assist.ts';
+import { createPlatformClient } from '@tutors-ai/client';
 import { accepted, summarise } from './summary.ts';
 
 const USAGE = `Usage: tutors-ai-eval --api <inference API URL> --token-file <file> --golden <set.json> [--previous <report.json>] [--out <report.json>] [--max-latency-ms <n>]`;
@@ -44,7 +44,7 @@ export async function run(argv: readonly string[], deps: CliDeps = {}): Promise<
   const set = toGoldenSet(JSON.parse(await readFile(args.golden, 'utf8')));
   const previous = args.previous === undefined ? undefined : (JSON.parse(await readFile(args.previous, 'utf8')) as EvaluationReport);
   const service = new EvaluateCapabilityService({
-    assist: (deps.assist ?? ((api, t) => new HttpAssistStudent(api, t)))(args.api, token),
+    assist: (deps.assist ?? ((api, t) => createPlatformClient({ baseUrl: api, token: t, fetch }).assist))(args.api, token),
     clock: deps.clock ?? { now: () => new Date() },
     config: { maxLatencyMs },
   });

@@ -1,0 +1,23 @@
+{
+  "name": "@tutors-ai/client",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "The platform's driving ports over HTTP: a host asks through the same interfaces whether the platform runs in its own process or elsewhere.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "mutation": "stryker run"
+  },
+  "dependencies": {
+    "@tutors-ai/contract": "workspace:*",
+    "@tutors-ai/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^10.0.0",
+    "@stryker-mutator/vitest-runner": "^10.0.0",
+    "@tutors-ai/testing": "workspace:*"
+  }
+}

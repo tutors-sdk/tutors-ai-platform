@@ -87,6 +87,7 @@ server over Streamable HTTP in the same process.
 | Package | Floor | Why |
 | --- | --- | --- |
 | `packages/core` | 100% | The domain, use cases and the tool harness |
+| `packages/client` | 100% | Small, and every branch decides what a host is told went wrong |
 | `packages/adapters/resilience` | 100% | Small, pure, and every branch is a resilience decision, for the model and for each tool server |
 | `packages/adapters/ollama` | 80% | Measured 82.8% when it joined; the prompt text accounts for most survivors |
 | `packages/adapters/mcp` | 95% | Measured 98.2% when it joined; the survivors are equivalent (an undefined cursor, closing a connection already dropped) |

@@ -56,8 +56,8 @@ for (const kind of ['driving', 'driven']) {
   }
 }
 
-// 1b. Adapter specifications: optional, but linted and traced the same way when present.
-for (const adapter of walk(join(root, 'packages/adapters'), (p) => p.endsWith('.ears.md'))) {
+// 1b. Adapter and client specifications: optional, but linted and traced the same way when present.
+for (const adapter of [...walk(join(root, 'packages/adapters'), (p) => p.endsWith('.ears.md')), ...walk(join(root, 'packages/client'), (p) => p.endsWith('.ears.md'))]) {
   const spec = parseSpec(adapter);
   if (spec) specs.set(adapter, spec);
 }
