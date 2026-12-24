@@ -29,9 +29,13 @@ export class InMemoryEvidenceStore implements EvidenceStore {
       (r) =>
         r.courseId === query.courseId &&
         (query.learnerId === undefined || r.learnerId === query.learnerId) &&
-        (query.labId === undefined || r.labId === query.labId) &&
+        (query.route === undefined || r.route === query.route) &&
         (query.afterSequence === undefined || r.sequence > query.afterSequence),
     );
+  }
+
+  async courses(): Promise<readonly string[]> {
+    return [...new Set(this.#records.map((r) => r.courseId))].sort();
   }
 
   async expire(boundary: RetentionBoundary): Promise<number> {

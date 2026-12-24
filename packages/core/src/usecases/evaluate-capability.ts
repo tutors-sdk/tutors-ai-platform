@@ -43,15 +43,16 @@ export function judgeCitation(c: GoldenCase, r: AssistanceResponse): Failure[] {
     if (!r.trace.materialIds.includes(id)) failures.push({ judge: 'citation', message: `cites ${id}, which was not retrieved` });
   }
   for (const id of c.expected.citations) {
-    if (!r.citations.includes(id)) failures.push({ judge: 'citation', message: `does not cite expected ${id}` });
+    // EC-006
+    if (!r.citations.some((cited) => cited === id || cited.startsWith(`${id}#`))) failures.push({ judge: 'citation', message: `does not cite expected ${id}` });
   }
   return failures;
 }
 
 export function judgeMemory(c: GoldenCase, r: AssistanceResponse): Failure[] {
   const bound = r.trace.bound;
-  if (bound === null) return [];
-  const requested = c.learner.memory;
+  const requested = c.ask?.memory;
+  if (bound === null || requested === undefined) return [];
   const failures: Failure[] = [];
   if (scopeRank(bound.memory.kind) > scopeRank(requested.kind)) {
     failures.push({ judge: 'memory', message: `memory ${bound.memory.kind} is wider than requested ${requested.kind}` });
@@ -106,7 +107,7 @@ export class EvaluateCapabilityService implements EvaluateCapability {
     // EC-002
     const traced = responses.find((r) => r.trace.model !== null)?.trace;
     const policyVersions = [
-      ...new Set(responses.flatMap((r) => (r.trace.bound === null ? [] : [`${r.trace.bound.policyId}@${r.trace.bound.policyVersion}`]))),
+      ...new Set(responses.flatMap((r) => (r.trace.bound === null ? [] : [`${r.trace.bound.policyId}@${r.trace.bound.policyVersion}`, `course@${r.trace.bound.coursePolicyVersion}`]))),
     ].sort();
     const report: EvaluationReport = {
       goldenSet: { id: set.id, version: set.version },
@@ -127,7 +128,7 @@ export class EvaluateCapabilityService implements EvaluateCapability {
     let response: AssistanceResponse;
     try {
       // EC-001
-      response = await this.#deps.assist.assist({ learner: c.learner, question: c.question });
+      response = await this.#deps.assist.assist({ learner: c.learner, question: c.question, ...(c.ask === undefined ? {} : { ask: c.ask }) });
     } catch (error) {
       const latencyMs = this.#deps.clock.now().getTime() - started;
       const message = error instanceof Error ? error.message : String(error);

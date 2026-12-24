@@ -1,4 +1,4 @@
-import { CONTRACT_VERSION, fromAssistResponse } from '@tutors-ai/contract';
+import { fromAssistanceRequest, fromAssistResponse } from '@tutors-ai/contract';
 import type { AssistanceRequest, AssistanceResponse, AssistStudent } from '@tutors-ai/core';
 
 /**
@@ -7,9 +7,11 @@ import type { AssistanceRequest, AssistanceResponse, AssistStudent } from '@tuto
  */
 export class HttpAssistStudent implements AssistStudent {
   readonly #url: URL;
+  readonly #token: string;
   readonly #fetch: typeof fetch;
 
-  constructor(baseUrl: string, fetchImpl: typeof fetch = fetch) {
+  constructor(baseUrl: string, token: string, fetchImpl: typeof fetch = fetch) {
+    this.#token = token;
     this.#url = new URL('/v0/assist', baseUrl);
     this.#fetch = fetchImpl;
   }
@@ -17,8 +19,8 @@ export class HttpAssistStudent implements AssistStudent {
   async assist(request: AssistanceRequest): Promise<AssistanceResponse> {
     const response = await this.#fetch(this.#url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ contractVersion: CONTRACT_VERSION, learner: request.learner, question: request.question }),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${this.#token}` },
+      body: JSON.stringify(fromAssistanceRequest(request)),
     });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) throw new Error(`inference API answered ${response.status}: ${JSON.stringify(body)}`);

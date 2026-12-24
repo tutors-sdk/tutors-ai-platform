@@ -23,14 +23,16 @@ and the infrastructure is code. It has not yet run on a real cluster.
 | Area | State |
 | --- | --- |
 | Core: `AssistStudent`, `RecordEvidence`, `ApplyRetention`, `EvaluateCapability`, `ExplainLabInsights`, `RecommendInterventions` | Done; mutation score 100% |
-| `@tutors/ai-contract` 0.1 (ADR 0002) | Done in `packages/contract` |
-| Adapters: Ollama, course export, PostgreSQL (evidence, memory, insights), OpenTelemetry, system clock | Done, each through its contract kit; Ollama and PostgreSQL also against real services in CI |
+| `@tutors-ai/contract` 0.2 (ADRs 0002, 0010, 0011) | Done in `packages/contract`, with messages any host can test its own parser against |
+| Course policy: `ai.yaml`, published in `tutors.json` | Read, checked and applied here; the monorepo does not publish it yet, so no real course has one |
+| Adapters: Ollama, published courses (`tutors.json`), PostgreSQL (evidence, memory, insights), OpenTelemetry, system clock | Done, each through its contract kit; Ollama and PostgreSQL also against real services in CI |
 | `apps/inference-api` and `apps/insights-worker` | Done, with Containerfiles; CI builds both images and pushes from `main` when registry credentials are set |
 | Evaluation harness (`pnpm eval`) | Done; waits on golden sets |
 | Infrastructure: OpenShift overlays, ROSA HCP Terraform, policy checks | Written and checked in CI; never applied to a cluster or an AWS account |
 | Golden sets, ten cases per level | Need a lecturer |
 | Production model pin (Qwen 3.8 27B, ADR 0005) | Needs a first pull in staging (`infra/openshift/pin-model.sh`) |
-| Identity (Keycloak) and the release gate | Deferred (ADR 0005) |
+| Host authentication | Done: a token per host, held as a digest (ADR 0011) |
+| The release gate | Deferred (ADR 0005) |
 | Tool harness for MCP capabilities (ADR 0008, accepted) | Harness, MCP adapter, per-server resilience, PostgreSQL audit, server config and egress policy, all composed in the API and checked end to end against a stand-in server in CI; no tool granted yet, and `AssistStudent` does not call tools until the first one is |
 | Governed memory with MemoryHub (final-year project) | Ports and planned specs ready (ADR 0006, accepted); guide in `docs/projects/governed-memory.md` |
 
@@ -43,13 +45,13 @@ packages/
     src/ports/           driving and driven port interfaces
     src/usecases/        one file per driving port
     spec/                EARS files, one per port
-  contract/              @tutors/ai-contract 0.1, policies, golden sets, the contract adapter
+  contract/              @tutors-ai/contract 0.2: schemas, level policies, conformance messages, golden sets, the mapping to core
   adapters/
     ollama/              LanguageModel: prompts, structured output, streaming, digest pinning
     resilience/          circuit breaker, retry and bulkhead around the model and each tool server
     mcp/                 ToolHost over MCP Streamable HTTP, the only package that speaks MCP to tools
     postgres/            EvidenceStore, LearnerMemory and ToolAudit, scope, retention and append-only enforced in SQL
-    course-content/      CourseContent over a Tutors course export
+    tutors-json/         CourseContent and CoursePolicySource over a course's published tutors.json
     otel/                Telemetry over OpenTelemetry: spans, per-level metrics, nothing per learner
     system/              the system Clock
   testing/               contract-test kits, fakes and builders, written against ports
@@ -69,7 +71,7 @@ infra/
   ci/                    check.sh and the conftest policies CI runs on every overlay
 ```
 
-`adapters/keycloak` and the release gate are deferred (ADR 0005). See `infra/README.md` to stand
+The release gate is deferred (ADR 0005). See `infra/README.md` to stand
 up staging.
 
 ## Dependency rules
@@ -142,24 +144,38 @@ variable `QUAY_ORG` (default `tutors-sdk`, the name the OpenShift overlays use).
 
 ### The inference API
 
-`apps/inference-api` wires every adapter to the core and serves contract 0.1 over HTTP:
+`apps/inference-api` wires every adapter to the core and serves contract 0.2 over HTTP:
 
 | Endpoint | Does |
 | --- | --- |
 | `POST /v0/assist` | `AssistStudent`: an `AssistRequest` in, an `AssistResponse` out |
 | `POST /v0/evidence` | `RecordEvidence`: a `RecordEvidenceRequest` in, `201` with its sequence |
 | `POST /v0/retention` | `ApplyRetention`: end a session or course, or erase a learner |
-| `GET /v0/insights?courseId=` | the latest insights run for a course: cohort insights and recommendations |
+| `GET /v0/insights?courseId=` | the latest insights run for a course: how its AI is used, and recommendations |
 | `GET /healthz`, `GET /readyz` | liveness; readiness checks PostgreSQL |
+
+Every `/v0` call carries `Authorization: Bearer <token>`. A token belongs to one host, such as the
+Tutors reader's server, which has signed its own people in and says who is asking and which routes are
+locked for them. An unknown or expired token gets `401`, an operation the host was not given `403`.
+
+How far an answer may go comes from the course, never the request: `ai` in its `tutors.json` names a
+level, whether hints are `off`, `reviewed` or `direct`, and narrower rules for parts of the course (ADR
+0010). A course without one gets no AI.
 
 A request that breaks the contract or a domain rule gets `400` naming what was wrong. Bodies are
 capped at 64 KB. There is no streaming endpoint on purpose: the core checks depth, citations and
 length on the complete answer, so streaming would show learners text nobody has checked.
 
 It reads `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_DIGEST` (required, a sha256: models are pinned),
-`PG_URL`, `COURSE_EXPORT_DIR` (a folder of course export `*.json`), and optionally `PORT`,
+`PG_URL`, `HOST_TOKENS` (required, a JSON list of `{host, sha256, operations, expires?}`: digests, never
+tokens), and optionally `PORT`,
 `PG_SCHEMA`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `EVIDENCE_SOURCE`, `MODEL_TIMEOUT_MS`,
 `MEMORY_RECALL_LIMIT` and `MAX_CLOCK_SKEW_MS`. It migrates its schema on start.
+
+Courses are read from where they are published: a bare id is a Netlify site, as in the Tutors reader,
+and any other host must be in `COURSE_HOSTS`. `COURSE_DIR` reads `<course id>.json` from a folder
+instead. A course is kept for `COURSE_TTL_MS` (300000), and its last good copy for an hour while its
+host does not answer. `COURSE_TIMEOUT_MS` (10000) bounds each read.
 
 The model sits behind a circuit breaker, a bounded retry and a bulkhead (ADR 0007), tuned with
 `MODEL_CIRCUIT_FAILURES` (5), `MODEL_CIRCUIT_RESET_MS` (30000), `MODEL_RETRIES` (1),
@@ -175,14 +191,14 @@ podman build -f apps/inference-api/Containerfile -t tutors-ai-inference-api .
 
 ### Insights
 
-`apps/insights-worker` runs nightly. For each course in `COURSE_EXPORT_DIR` (or `COURSE_IDS`), it
-reads the evidence, applies the insight rules (a stalled step, a help hotspot, low completion,
-reliance on full explanations) and the pedagogical rules that turn them into recommendations, and
-saves the run for `GET /v0/insights`. Insights are cohort aggregates. Any lab with fewer learners
-than `INSIGHTS_MIN_COHORT` (default 5, never below 3) is not described at all. The student view
-waits for the identity port (ADR 0005). A model may propose insights too, but its insight types
-reach lecturers only after passing the evaluation harness, and every one is labelled as produced
-by a model.
+`apps/insights-worker` runs nightly. For each course with evidence (or in `COURSE_IDS`), it applies the
+insight rules (a lab or step where many ask, questions the material does not answer, answers that did
+not help, drafts lecturers discard, reliance on full explanations) and the pedagogical rules that turn
+them into recommendations, and saves the run for `GET /v0/insights`. They describe how the AI is used;
+what students did in the course is Tutors' own to analyse (ADR 0012). Insights are cohort aggregates.
+Any lab with fewer learners than `INSIGHTS_MIN_COHORT` (default 5, never below 3) is not described at
+all. A model may propose insights too, but its insight types reach lecturers only after passing the
+evaluation harness, and every one is labelled as produced by a model.
 
 ### The gates
 

@@ -1,5 +1,7 @@
 import type { McpServerConfig } from '@tutors-ai/adapter-mcp';
+import type { HostOperation } from '@tutors-ai/core';
 import type { ResilienceOptions, ToolHostResilienceOptions } from '@tutors-ai/adapter-resilience';
+import type { HostToken } from './hosts.ts';
 
 /** Everything the composition root reads from its environment. */
 export interface Config {
@@ -10,7 +12,17 @@ export interface Config {
   /** How long to wait for a PostgreSQL connection, and for any one statement. */
   readonly pgConnectTimeoutMs: number;
   readonly pgStatementTimeoutMs: number;
-  readonly courseExportDir: string;
+  /** Who may call `/v0`, and what each may do (ADR 0011). */
+  readonly hosts: readonly HostToken[];
+  readonly courses: {
+    /** A folder of `<course id>.json` files; courses are read from where they are published when absent. */
+    readonly folder: string | undefined;
+    /** Course hosts to trust besides Netlify's. */
+    readonly hosts: readonly string[];
+    /** How long a course is used before it is read again. */
+    readonly ttlMs: number;
+    readonly timeoutMs: number;
+  };
   /** OTLP/HTTP collector base URL; telemetry is off when absent. */
   readonly otelEndpoint: string | undefined;
   /** The evidence `source` stamped on what this service records. */
@@ -97,6 +109,43 @@ function toolServers(env: Env): Record<string, McpServerConfig> {
   return servers;
 }
 
+const OPERATIONS: readonly HostOperation[] = ['assist', 'evidence', 'retention', 'insights'];
+const HOST_KEYS = new Set(['host', 'sha256', 'operations', 'expires']);
+
+/**
+ * HOST_TOKENS is a JSON list of {host, sha256, operations, expires?}. It holds
+ * digests, not tokens, and there is no default: with nobody listed the
+ * service refuses to start rather than answer anyone.
+ */
+function hostTokens(env: Env): HostToken[] {
+  let listed: unknown;
+  try {
+    listed = JSON.parse(required(env, 'HOST_TOKENS'));
+  } catch (error) {
+    if (error instanceof ConfigError) throw error;
+    throw new ConfigError('HOST_TOKENS must be JSON');
+  }
+  if (!Array.isArray(listed) || listed.length === 0) throw new ConfigError('HOST_TOKENS must be a JSON list of at least one host token');
+  const tokens = listed.map((value: unknown, i): HostToken => {
+    const at = `HOST_TOKENS[${i}]`;
+    if (typeof value !== 'object' || value === null) throw new ConfigError(`${at} must be an object`);
+    const { host, sha256, operations, expires } = value as Readonly<Record<string, unknown>>;
+    const unknown = Object.keys(value).filter((key) => !HOST_KEYS.has(key));
+    // A token pasted beside its digest must not go unnoticed, nor be printed.
+    if (unknown.length > 0) throw new ConfigError(`${at} has keys it may not have; allowed: ${[...HOST_KEYS].join(', ')}`);
+    if (typeof host !== 'string' || !SERVER_NAME.test(host)) throw new ConfigError(`${at}.host must be a name (lower case letters, digits and dashes)`);
+    if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) throw new ConfigError(`${at}.sha256 must be the SHA-256 of the token in hex, never the token`);
+    if (!Array.isArray(operations) || operations.length === 0 || !operations.every((o) => OPERATIONS.includes(o as HostOperation))) {
+      throw new ConfigError(`${at}.operations must be a list from: ${OPERATIONS.join(', ')}`);
+    }
+    const expiry = typeof expires === 'string' ? new Date(expires) : undefined;
+    if (expires !== undefined && (expiry === undefined || Number.isNaN(expiry.getTime()))) throw new ConfigError(`${at}.expires must be an ISO 8601 time`);
+    return { host, sha256, operations: operations as HostOperation[], ...(expiry === undefined ? {} : { expires: expiry }) };
+  });
+  if (new Set(tokens.map((t) => t.sha256)).size !== tokens.length) throw new ConfigError('HOST_TOKENS names the same token twice');
+  return tokens;
+}
+
 /** Reads and validates configuration, failing fast with every problem named. */
 export function readConfig(env: Env): Config {
   const digest = required(env, 'OLLAMA_DIGEST');
@@ -109,7 +158,13 @@ export function readConfig(env: Env): Config {
     pgSchema: env['PG_SCHEMA']?.trim() || 'public',
     pgConnectTimeoutMs: integer(env, 'PG_CONNECT_TIMEOUT_MS', 5_000, 1),
     pgStatementTimeoutMs: integer(env, 'PG_STATEMENT_TIMEOUT_MS', 10_000, 1),
-    courseExportDir: required(env, 'COURSE_EXPORT_DIR'),
+    hosts: hostTokens(env),
+    courses: {
+      folder: env['COURSE_DIR']?.trim() || undefined,
+      hosts: (env['COURSE_HOSTS'] ?? '').split(/[\s,]+/).filter((h) => h !== ''),
+      ttlMs: integer(env, 'COURSE_TTL_MS', 300_000, 0),
+      timeoutMs: integer(env, 'COURSE_TIMEOUT_MS', 10_000, 1),
+    },
     otelEndpoint: otel === undefined || otel === '' ? undefined : otel,
     evidenceSource: env['EVIDENCE_SOURCE']?.trim() || 'inference-api',
     modelTimeoutMs: integer(env, 'MODEL_TIMEOUT_MS', 30_000, 1),

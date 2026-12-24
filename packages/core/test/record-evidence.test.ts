@@ -1,6 +1,8 @@
-import { anEvidence, FixedClock, InMemoryEvidenceStore } from '@tutors-ai/testing';
+import { anEvidence as someEvidence, FixedClock, InMemoryEvidenceStore } from '@tutors-ai/testing';
 import { describe, expect, it } from 'vitest';
 import { DomainRuleViolation, RecordEvidenceService, type NewEvidence } from '../src/index.ts';
+
+const anEvidence = (over: Partial<NewEvidence> = {}): NewEvidence => someEvidence({ type: 'assistance-rated', detail: { helped: 'yes' }, ...over });
 
 function setup() {
   const clock = new FixedClock('2026-10-15T09:00:00Z');
@@ -23,8 +25,10 @@ async function violation(e: Partial<NewEvidence> | NewEvidence): Promise<string>
 }
 
 describe('RecordEvidence', () => {
-  it('RE-001 rejects an unknown evidence type', async () => {
-    expect(await violation({ type: 'lab-closed' as NewEvidence['type'] })).toBe('RE-001');
+  it('RE-001 rejects what the platform records itself, and what stays in Tutors', async () => {
+    for (const type of ['assistance-requested', 'assistance-given', 'lab-opened', 'toString']) {
+      expect(await violation({ type: type as NewEvidence['type'] })).toBe('RE-001');
+    }
   });
 
   it('RE-002 rejects evidence with an empty learner, session, course or source', async () => {
@@ -54,18 +58,24 @@ describe('RecordEvidence', () => {
     expect(await violation({ retention: 'forever' as NewEvidence['retention'] })).toBe('RE-005');
   });
 
-  it('RE-006 requires a valid depth on assistance-given evidence and forbids it elsewhere', async () => {
-    expect(await violation({ type: 'assistance-given' })).toBe('RE-006');
-    expect(await violation({ type: 'assistance-given', depth: 'essay' as never })).toBe('RE-006');
-    expect(await violation({ type: 'lab-opened', depth: 'hint' })).toBe('RE-006');
-    const { service } = setup();
-    await expect(service.record(anEvidence({ type: 'assistance-given', depth: 'hint' }))).resolves.toBeDefined();
+  it('RE-006 rejects evidence that carries a depth', async () => {
+    expect(await violation({ depth: 'hint' })).toBe('RE-006');
+  });
+
+  it('RE-008 requires what the lecturer decided and whether the answer helped', async () => {
+    for (const detail of [undefined, {}, { decision: 'liked' }, { helped: 'yes' }]) expect(await violation({ type: 'draft-reviewed', detail } as Partial<NewEvidence>)).toBe('RE-008');
+    for (const detail of [undefined, {}, { helped: 'maybe' }, { decision: 'sent' }]) expect(await violation({ detail } as Partial<NewEvidence>)).toBe('RE-008');
+    const { service, evidence } = setup();
+    for (const decision of ['sent', 'edited', 'discarded']) await service.record(anEvidence({ type: 'draft-reviewed', detail: { decision } }));
+    for (const helped of ['yes', 'no']) await service.record(anEvidence({ detail: { helped } }));
+    expect(evidence.all).toHaveLength(5);
+    await expect(service.record(anEvidence({ type: 'draft-reviewed', detail: {} }))).rejects.toThrow('draft-reviewed evidence must say decision: sent, edited, discarded');
   });
 
   it('RE-007 appends valid evidence and returns it with its sequence', async () => {
     const { service, evidence } = setup();
-    const recorded = await service.record(anEvidence({ type: 'outcome-demonstrated', retention: 'programme' }));
-    expect(recorded).toMatchObject({ type: 'outcome-demonstrated', sequence: 1 });
+    const recorded = await service.record(anEvidence({ retention: 'programme' }));
+    expect(recorded).toMatchObject({ type: 'assistance-rated', sequence: 1 });
     expect(evidence.all).toEqual([recorded]);
   });
 });

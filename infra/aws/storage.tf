@@ -1,6 +1,6 @@
 # Storage classes. ROSA ships gp3-csi as the default class, which the ReadWriteOnce claims use
-# (PostgreSQL data, Ollama models). The course-exports claim is ReadWriteMany, because the API
-# and the worker mount it from different nodes, so it needs EFS: this file system plus the AWS
+# (PostgreSQL data, Ollama models). The course-exports claim is ReadWriteMany, because the API's
+# replicas mount it from different nodes, so it needs EFS: this file system plus the AWS
 # EFS CSI Driver Operator and the `efs-sc` StorageClass described in README.md.
 
 resource "aws_security_group" "efs" {

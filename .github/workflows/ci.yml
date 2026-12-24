@@ -193,10 +193,12 @@ jobs:
         run: scripts/dev-up.sh
       - name: Ask a question through the API
         run: |
-          curl -sf --max-time 180 http://127.0.0.1:8080/v0/assist -H 'content-type: application/json' -d '{
-            "contractVersion": "0.1.0",
-            "learner": {"learnerId": "ci-learner", "sessionId": "ci-session", "courseId": "full-stack-1",
-                        "labId": "lab-01-loops", "level": "first-year", "memory": {"kind": "session", "sharing": "private"}},
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/v0/assist)" = 401
+          curl -sf --max-time 180 http://127.0.0.1:8080/v0/assist -H 'authorization: Bearer tutors-local' -H 'content-type: application/json' -d '{
+            "contractVersion": "0.2",
+            "learner": {"learnerId": "ci-learner", "role": "student", "sessionId": "ci-session"},
+            "place": {"courseId": "full-stack-1", "route": "/lab/full-stack-1/topic-01-javascript/lab-01-loops", "stepId": "01"},
+            "lockedRoutes": [],
             "question": "Why does my while loop never end?"
           }' | tee assist.json
           node -e 'const b = JSON.parse(require("fs").readFileSync("assist.json", "utf8")); if (!["answered", "refused"].includes(b.kind)) process.exit(1)'

@@ -100,7 +100,7 @@ export async function runToolsCommand(argv: readonly string[], deps: ToolsComman
   }
   const at = deps.clock.now().toISOString();
   const session = await deps.harness.open({
-    learner: { learnerId: CHECK_LEARNER, sessionId: `${CHECK_LEARNER}-${at}`, courseId: CHECK_LEARNER, level: CHECK_LEARNER, memory: { kind: 'none', sharing: 'private' } },
+    learner: { learnerId: CHECK_LEARNER, role: 'evaluator', sessionId: `${CHECK_LEARNER}-${at}`, courseId: CHECK_LEARNER, lockedRoutes: [] },
     policy: checkPolicy(definition, deps.timeoutMs),
   });
   if (session.tools.length === 0) {

@@ -10,7 +10,7 @@
     "start": "node dist/main.mjs"
   },
   "dependencies": {
-    "@tutors-ai/adapter-course-content": "workspace:*",
+    "@tutors-ai/adapter-tutors-json": "workspace:*",
     "@tutors-ai/adapter-mcp": "workspace:*",
     "@tutors-ai/adapter-ollama": "workspace:*",
     "@tutors-ai/adapter-otel": "workspace:*",

@@ -1,6 +1,6 @@
-# Tutors course exports read by the CourseContent adapter. Both the API and the worker mount it
-# read-only, possibly on different nodes, so it needs a ReadWriteMany class (EFS on ROSA; see
-# infra/aws/README.md). Whatever publishes exports mounts it read-write; that job is not here yet.
+# Published courses (`<course id>.json`, each a copy of the course's tutors.json) for the API, whose
+# egress does not reach the web. Its replicas mount it read-only from different nodes, so it needs a ReadWriteMany class (EFS on ROSA; see
+# infra/aws/README.md). Whatever copies the courses mounts it read-write; that job is not here yet.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

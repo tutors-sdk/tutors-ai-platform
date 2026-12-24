@@ -3,6 +3,6 @@ import type { PedagogicalPolicy } from '../../domain/policy.ts';
 
 /** Driven port: versioned pedagogical policy lookup. */
 export interface PolicyProvider {
-  /** The policy for this course and level, or null when none is defined. */
-  policyFor(courseId: string, level: CapabilityLevelId): Promise<PedagogicalPolicy | null>;
+  /** The ceiling for this level, or null when none is defined. What one course narrows is its own policy. */
+  policyFor(level: CapabilityLevelId): Promise<PedagogicalPolicy | null>;
 }

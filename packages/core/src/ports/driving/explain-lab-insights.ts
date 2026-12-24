@@ -12,14 +12,15 @@ export interface EvidenceSummary {
   readonly byType: Readonly<Partial<Record<EvidenceType, number>>>;
 }
 
-/** A claim about engagement or attainment, explainable by construction. */
+/** A claim about how the AI is used in a course, explainable by construction (docs/adr/0012). */
 export interface Insight {
   /** Stable for the same type and place, so runs can be compared. */
   readonly id: string;
   /** The rule id, or the model insight type. */
   readonly type: string;
   readonly courseId: string;
-  readonly labId?: string;
+  /** The learning object's route, the key the monorepo's insights use too. */
+  readonly route?: string;
   readonly stepId?: string;
   readonly claim: string;
   readonly producedBy: 'rule' | 'model';
@@ -29,23 +30,23 @@ export interface Insight {
 
 export interface InsightQuery {
   readonly courseId: string;
-  readonly labId?: string;
+  readonly route?: string;
   readonly granularity: 'cohort' | 'lab' | 'student';
 }
 
 /** What a model sees: per-lab aggregates, never individual records. */
 export interface LabAggregate {
-  readonly labId: string;
+  readonly route: string;
   readonly learners: number;
   readonly byType: Readonly<Partial<Record<EvidenceType, number>>>;
-  /** Learners whose furthest step reached is this step. */
-  readonly furthestStep: Readonly<Record<string, number>>;
+  /** Learners who asked for help at each step; steps with fewer than the floor are left out. */
+  readonly askersByStep: Readonly<Record<string, number>>;
 }
 
 /** A model's proposed insight, before the use case checks and labels it. */
 export interface ModelInsightCandidate {
   readonly type: string;
-  readonly labId?: string;
+  readonly route?: string;
   readonly stepId?: string;
   readonly claim: string;
   readonly reasoning: string;

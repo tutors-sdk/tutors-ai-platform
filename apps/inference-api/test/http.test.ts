@@ -2,10 +2,12 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { CONTRACT_VERSION, ContractPolicyProvider } from '@tutors-ai/contract';
 import { ApplyRetentionService, AssistStudentService, PortError, RecordEvidenceService } from '@tutors-ai/core';
-import { aMaterial, FakeLanguageModel, FixedClock, InMemoryCourseContent, InMemoryEvidenceStore, InMemoryInsightStore, InMemoryLearnerMemory } from '@tutors-ai/testing';
+import { aCoursePolicy, aMaterial, FakeIdentity, FakeLanguageModel, FixedClock, InMemoryCourseContent, InMemoryCoursePolicies, InMemoryEvidenceStore, InMemoryInsightStore, InMemoryLearnerMemory } from '@tutors-ai/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHandler, MAX_BODY_BYTES, type Services } from '../src/http.ts';
 
+const TOKEN = 'reader-token';
+const authorization = `Bearer ${TOKEN}`;
 const servers: Server[] = [];
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => new Promise((resolve) => s.close(resolve))));
@@ -16,9 +18,14 @@ function fakes(overrides: Partial<Services> = {}) {
   const evidence = new InMemoryEvidenceStore(clock);
   const memory = new InMemoryLearnerMemory();
   const services: Services = {
+    identity: new FakeIdentity({
+      [TOKEN]: { id: 'reader', operations: ['assist', 'evidence', 'retention', 'insights'] },
+      'worker-token': { id: 'dashboard', operations: ['insights'] },
+    }),
     assist: new AssistStudentService({
       policies: new ContractPolicyProvider(),
-      content: new InMemoryCourseContent([aMaterial('m1', { courseId: 'c1', labId: 'lab-1' })]),
+      courses: new InMemoryCoursePolicies({ c1: aCoursePolicy() }),
+      content: new InMemoryCourseContent([aMaterial('m1', { courseId: 'c1', route: '/lab/c1/topic-1/lab-1' })]),
       model: new FakeLanguageModel(),
       memory,
       evidence,
@@ -42,22 +49,20 @@ async function serve(services: Services): Promise<string> {
 }
 
 const post = (base: string, path: string, body: unknown) =>
-  fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const get = (url: string, headers: Record<string, string> = { authorization }) => fetch(url, { headers });
 
-const learner = {
-  learnerId: 'l1',
-  sessionId: 's1',
-  courseId: 'c1',
-  labId: 'lab-1',
-  level: 'first-year',
-  memory: { kind: 'session', sharing: 'private' },
-};
+const learner = { learnerId: 'l1', role: 'student', sessionId: 's1' };
+const place = { courseId: 'c1', route: '/lab/c1/topic-1/lab-1' };
+const contractVersion = CONTRACT_VERSION;
+const question = { contractVersion, learner, place, lockedRoutes: [], question: 'Why does my loop never end?' };
+const rating = { contractVersion, type: 'assistance-rated', helped: true, learnerId: 'l1', sessionId: 's1', place, observedAt: '2026-10-15T08:59:00Z', retention: 'course' };
 
 describe('inference-api over HTTP', () => {
   it('answers an assist request with a contract response, recording evidence', async () => {
     const f = fakes();
     const base = await serve(f.services);
-    const res = await post(base, '/v0/assist', { contractVersion: CONTRACT_VERSION, learner, question: 'Why does my loop never end?' });
+    const res = await post(base, '/v0/assist', question);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ contractVersion: CONTRACT_VERSION, kind: 'answered', citations: ['m1'] });
     expect(f.evidence.all.map((e) => e.type)).toEqual(['assistance-requested', 'assistance-given']);
@@ -66,27 +71,16 @@ describe('inference-api over HTTP', () => {
   it('records evidence and returns its sequence', async () => {
     const f = fakes();
     const base = await serve(f.services);
-    const res = await post(base, '/v0/evidence', {
-      contractVersion: CONTRACT_VERSION,
-      type: 'step-reached',
-      learnerId: 'l1',
-      sessionId: 's1',
-      courseId: 'c1',
-      labId: 'lab-1',
-      stepId: '02',
-      observedAt: '2026-10-15T08:59:00Z',
-      source: 'tutors-reader',
-      confidence: 1,
-      retention: 'course',
-    });
+    const res = await post(base, '/v0/evidence', rating);
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ contractVersion: CONTRACT_VERSION, sequence: 1, recordedAt: '2026-10-15T09:00:00.000Z' });
+    expect(f.evidence.all).toMatchObject([{ type: 'assistance-rated', source: 'reader', detail: { helped: 'yes' } }]);
   });
 
   it('applies a retention boundary and says what it removed', async () => {
     const f = fakes();
     const base = await serve(f.services);
-    await post(base, '/v0/assist', { contractVersion: CONTRACT_VERSION, learner, question: 'Why does my loop never end?' });
+    await post(base, '/v0/assist', question);
     const res = await post(base, '/v0/retention', { contractVersion: CONTRACT_VERSION, boundary: { kind: 'session', sessionId: 's1' } });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ contractVersion: CONTRACT_VERSION, removed: { evidence: 2, memory: 1 } });
@@ -96,30 +90,43 @@ describe('inference-api over HTTP', () => {
     const insights = new InMemoryInsightStore();
     await insights.save({ courseId: 'c1', producedAt: new Date('2026-10-15T02:00:00Z'), insights: [], recommendations: [] });
     const base = await serve(fakes({ insights }).services);
-    const res = await fetch(`${base}/v0/insights?courseId=c1`);
+    const res = await get(`${base}/v0/insights?courseId=c1`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ contractVersion: CONTRACT_VERSION, courseId: 'c1', producedAt: '2026-10-15T02:00:00.000Z', insights: [], recommendations: [] });
-    expect(await (await fetch(`${base}/v0/insights?courseId=c2`)).json()).toMatchObject({ producedAt: null });
-    expect((await fetch(`${base}/v0/insights`)).status).toBe(400);
-    expect((await fetch(`${base}/v0/insights?courseId=%20`)).status).toBe(400);
+    expect(await (await get(`${base}/v0/insights?courseId=c2`)).json()).toMatchObject({ producedAt: null });
+    expect((await get(`${base}/v0/insights`)).status).toBe(400);
+    expect((await get(`${base}/v0/insights?courseId=%20`)).status).toBe(400);
+  });
+
+  it('ID-002 answers nobody it does not know, before reading what they sent', async () => {
+    const f = fakes();
+    const base = await serve(f.services);
+    for (const headers of [{}, { authorization: '' }, { authorization: 'Bearer ' }, { authorization: 'Bearer wrong' }, { authorization: `Basic ${TOKEN}` }, { authorization: `Bearer ${TOKEN} x` }]) {
+      const res = await fetch(`${base}/v0/assist`, { method: 'POST', headers: headers as Record<string, string>, body: '{not json' });
+      expect(res.status, JSON.stringify(headers)).toBe(401);
+      expect(res.headers.get('www-authenticate')).toBe('Bearer');
+      expect(await res.json()).toEqual({ error: 'unauthenticated' });
+    }
+    expect(f.evidence.all).toEqual([]);
+  });
+
+  it('ID-003 lets a host do only what it was given', async () => {
+    const base = await serve(fakes().services);
+    const headers = { authorization: 'bearer worker-token' };
+    expect((await get(`${base}/v0/insights?courseId=c1`, headers)).status).toBe(200);
+    for (const [path, operation] of [['assist', 'assist'], ['evidence', 'evidence'], ['retention', 'retention']]) {
+      const res = await fetch(`${base}/v0/${path}`, { method: 'POST', headers, body: '{}' });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'not-allowed', operation });
+    }
   });
 
   it('rejects contract violations and domain rule violations with 400', async () => {
     const base = await serve(fakes().services);
-    const wrong = await post(base, '/v0/assist', { contractVersion: '9.9.9', learner, question: 'q' });
+    const wrong = await post(base, '/v0/assist', { ...question, contractVersion: '9.9.9' });
     expect(wrong.status).toBe(400);
     expect(await wrong.json()).toMatchObject({ error: 'contract-violation', issues: [{ path: 'contractVersion' }] });
-    const future = await post(base, '/v0/evidence', {
-      contractVersion: CONTRACT_VERSION,
-      type: 'lab-opened',
-      learnerId: 'l1',
-      sessionId: 's1',
-      courseId: 'c1',
-      observedAt: '2030-01-01T00:00:00Z',
-      source: 'tutors-reader',
-      confidence: 1,
-      retention: 'session',
-    });
+    const future = await post(base, '/v0/evidence', { ...rating, observedAt: '2030-01-01T00:00:00Z' });
     expect(future.status).toBe(400);
     expect(await future.json()).toMatchObject({ error: 'domain-rule-violation', rule: expect.stringMatching(/^RE-/) });
   });
@@ -127,7 +134,7 @@ describe('inference-api over HTTP', () => {
   it('rejects malformed JSON, the wrong media type and oversized bodies', async () => {
     const base = await serve(fakes().services);
     expect((await post(base, '/v0/assist', '{not json')).status).toBe(400);
-    const text = await fetch(`${base}/v0/assist`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' });
+    const text = await fetch(`${base}/v0/assist`, { method: 'POST', headers: { 'content-type': 'text/plain', authorization }, body: '{}' });
     expect(text.status).toBe(415);
     const big = await post(base, '/v0/assist', { pad: 'x'.repeat(MAX_BODY_BYTES) });
     expect(big.status).toBe(413);
@@ -167,18 +174,7 @@ describe('inference-api over HTTP', () => {
       }).services,
     );
     const body = { contractVersion: CONTRACT_VERSION, boundary: { kind: 'learner', learnerId: 'l1' } };
-    const evidence = {
-      contractVersion: CONTRACT_VERSION,
-      type: 'lab-opened',
-      learnerId: 'l1',
-      sessionId: 's1',
-      courseId: 'c1',
-      observedAt: '2026-10-15T08:00:00Z',
-      source: 'tutors-reader',
-      confidence: 1,
-      retention: 'session',
-    };
-    const res = await post(unavailable, '/v0/evidence', evidence);
+    const res = await post(unavailable, '/v0/evidence', rating);
     expect(res.status).toBe(503);
     expect(await res.text()).not.toContain('secret');
     const broken = await serve(

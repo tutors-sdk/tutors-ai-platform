@@ -13,21 +13,27 @@ import type {
 export interface InsightThresholds {
   /** Fewest learners an aggregate may describe; smaller groups are suppressed (ELI-005). */
   readonly minCohort: number;
-  /** Share of a lab's learners whose furthest step is one step, to call it a stall. */
-  readonly stallShare: number;
-  /** Share of a lab's learners asking for help, to call the lab a hotspot. */
-  readonly helpShare: number;
-  /** Share of a lab's learners demonstrating its outcome, below which completion is low. */
-  readonly completionShare: number;
+  /** Share of a course's askers who asked in one lab, to say help concentrates there. */
+  readonly labShare: number;
+  /** Share of a lab's askers who asked at one step, to say help concentrates there. */
+  readonly stepShare: number;
+  /** Share of a lab's questions refused for want of material, to call it a gap. */
+  readonly gapShare: number;
+  /** Share of ratings saying an answer did not help. */
+  readonly unhelpfulShare: number;
+  /** Share of reviewed drafts a lecturer discarded. */
+  readonly discardShare: number;
   /** Share of assistance given as full explanations, to call it reliance. */
   readonly explanationShare: number;
 }
 
 export const DEFAULT_INSIGHT_THRESHOLDS: InsightThresholds = {
   minCohort: 5,
-  stallShare: 0.4,
-  helpShare: 0.5,
-  completionShare: 0.5,
+  labShare: 0.3,
+  stepShare: 0.4,
+  gapShare: 0.3,
+  unhelpfulShare: 0.5,
+  discardShare: 0.5,
   explanationShare: 0.5,
 };
 
@@ -51,14 +57,7 @@ export function summarise(records: readonly RecordedEvidence[]): EvidenceSummary
 const learnersOf = (records: readonly RecordedEvidence[]) => new Set(records.map((r) => r.learnerId));
 const pct = (share: number) => `${Math.round(share * 100)}%`;
 
-/** Each learner's furthest step reached, by step id order. */
-function furthestSteps(records: readonly RecordedEvidence[]): Map<string, string> {
-  const reached = new Map<string, string[]>();
-  for (const r of records) {
-    if (r.type === 'step-reached' && r.stepId !== undefined) reached.set(r.learnerId, [...(reached.get(r.learnerId) ?? []), r.stepId]);
-  }
-  return new Map([...reached].map(([learner, steps]) => [learner, steps.sort().at(-1) as string]));
-}
+const asksOf = (records: readonly RecordedEvidence[]) => records.filter((r) => r.type === 'assistance-requested');
 
 /**
  * Rule-based insights over stored evidence, cohort first. Every insight
@@ -76,115 +75,138 @@ export class ExplainLabInsightsService implements ExplainLabInsights {
   async explain(query: InsightQuery): Promise<readonly Insight[]> {
     // ELI-006
     if (query.granularity === 'student') {
-      throw new DomainRuleViolation('ELI-006', 'student-level insights wait for the identity port (docs/adr/0005)');
+      throw new DomainRuleViolation('ELI-006', 'insights describe cohorts, never one student (docs/adr/0012)');
     }
     // ELI-007
-    if (query.granularity === 'lab' && query.labId === undefined) {
-      throw new DomainRuleViolation('ELI-007', 'a lab view needs a lab id');
+    if (query.granularity === 'lab' && query.route === undefined) {
+      throw new DomainRuleViolation('ELI-007', 'a lab view needs a route');
     }
-    const records = await this.#deps.evidence.read({ courseId: query.courseId, ...(query.labId === undefined ? {} : { labId: query.labId }) });
+    const records = await this.#deps.evidence.read({ courseId: query.courseId, ...(query.route === undefined ? {} : { route: query.route }) });
     const byLab = new Map<string, RecordedEvidence[]>();
     for (const r of records) {
-      if (r.labId === undefined) continue;
-      byLab.set(r.labId, [...(byLab.get(r.labId) ?? []), r]);
+      if (r.route === undefined) continue;
+      byLab.set(r.route, [...(byLab.get(r.route) ?? []), r]);
     }
+    // The share of a course's askers means nothing in a view of one lab.
+    const courseAskers = query.granularity === 'cohort' ? learnersOf(asksOf(records)).size : Infinity;
     const insights: Insight[] = [];
     const aggregates: LabAggregate[] = [];
-    for (const [labId, lab] of [...byLab].sort(([a], [b]) => a.localeCompare(b))) {
+    for (const [route, lab] of [...byLab].sort(([a], [b]) => a.localeCompare(b))) {
       // ELI-005: a lab with too few learners to stay anonymous is not described at all.
       if (learnersOf(lab).size < this.#t.minCohort) continue;
-      aggregates.push(this.#aggregate(labId, lab));
-      insights.push(...this.#rules(query.courseId, labId, lab));
+      aggregates.push(this.#aggregate(route, lab));
+      insights.push(...this.#rules(query.courseId, route, lab, courseAskers));
     }
     insights.push(...(await this.#modelInsights(query.courseId, records, aggregates)));
     return insights;
   }
 
-  #aggregate(labId: string, lab: readonly RecordedEvidence[]): LabAggregate {
-    const furthestStep: Record<string, number> = {};
-    for (const step of furthestSteps(lab).values()) furthestStep[step] = (furthestStep[step] ?? 0) + 1;
-    return { labId, learners: learnersOf(lab).size, byType: summarise(lab).byType, furthestStep };
+  /** A lab's askers at each step, leaving out steps too few asked at to stay anonymous. */
+  #stepAsks(lab: readonly RecordedEvidence[]): readonly (readonly [string, readonly RecordedEvidence[]])[] {
+    const byStep = new Map<string, RecordedEvidence[]>();
+    for (const r of asksOf(lab)) if (r.stepId !== undefined) byStep.set(r.stepId, [...(byStep.get(r.stepId) ?? []), r]);
+    return [...byStep].filter(([, asks]) => learnersOf(asks).size >= this.#t.minCohort).sort(([a], [b]) => a.localeCompare(b));
   }
 
-  #rules(courseId: string, labId: string, lab: readonly RecordedEvidence[]): Insight[] {
+  #aggregate(route: string, lab: readonly RecordedEvidence[]): LabAggregate {
+    return {
+      route,
+      learners: learnersOf(lab).size,
+      byType: summarise(lab).byType,
+      askersByStep: Object.fromEntries(this.#stepAsks(lab).map(([step, asks]) => [step, learnersOf(asks).size])),
+    };
+  }
+
+  #rules(courseId: string, route: string, lab: readonly RecordedEvidence[], courseAskers: number): Insight[] {
     const t = this.#t;
     const out: Insight[] = [];
-    const learners = learnersOf(lab).size;
-    const insight = (type: string, claim: string, reasoning: string, evidence: readonly RecordedEvidence[], stepId?: string): Insight => ({
-      id: [type, courseId, labId, ...(stepId === undefined ? [] : [stepId])].join(':'),
-      type,
-      courseId,
-      labId,
-      ...(stepId === undefined ? {} : { stepId }),
-      claim,
-      producedBy: 'rule',
-      evidence: summarise(evidence),
-      reasoning,
-    });
+    const add = (type: string, claim: string, reasoning: string, evidence: readonly RecordedEvidence[], stepId?: string) =>
+      out.push({
+        id: [type, courseId, route, ...(stepId === undefined ? [] : [stepId])].join(':'),
+        type,
+        courseId,
+        route,
+        ...(stepId === undefined ? {} : { stepId }),
+        claim,
+        producedBy: 'rule',
+        evidence: summarise(evidence),
+        reasoning,
+      });
 
-    // Stalled step: many learners' furthest step is the same step, short of the last one.
-    const furthest = furthestSteps(lab);
-    const steps = [...new Set(furthest.values())].sort();
-    const last = steps.at(-1);
-    for (const step of steps) {
-      if (step === last) continue;
-      const stuck = [...furthest].filter(([, s]) => s === step).map(([l]) => l);
-      const share = stuck.length / furthest.size;
-      if (stuck.length < t.minCohort || share < t.stallShare) continue;
-      const evidence = lab.filter((r) => r.type === 'step-reached' && r.stepId === step && stuck.includes(r.learnerId));
-      out.push(
-        insight(
-          'stalled-step',
-          `${stuck.length} of ${furthest.size} learners stopped at step ${step} of ${labId}`,
-          `${pct(share)} of learners who reached any step got no further than ${step}, against a threshold of ${pct(t.stallShare)}; the lab goes on to step ${last}.`,
-          evidence,
-          step,
-        ),
-      );
-    }
-
-    // Help hotspot: most of the lab's learners asked for assistance.
-    const asks = lab.filter((r) => r.type === 'assistance-requested');
+    // ELI-008
+    const asks = asksOf(lab);
     const askers = learnersOf(asks).size;
-    if (askers >= t.minCohort && askers / learners >= t.helpShare) {
-      out.push(
-        insight(
-          'help-hotspot',
-          `${askers} of ${learners} learners asked for help in ${labId}`,
-          `${pct(askers / learners)} of the lab's learners requested assistance (${asks.length} requests), against a threshold of ${pct(t.helpShare)}.`,
-          asks,
-        ),
+    if (askers >= t.minCohort && askers / courseAskers >= t.labShare) {
+      add(
+        'help-hotspot',
+        `${askers} of the ${courseAskers} learners who asked for help did so in ${route}`,
+        `${pct(askers / courseAskers)} of the course's askers asked here (${asks.length} questions), against a threshold of ${pct(t.labShare)}.`,
+        asks,
+      );
+    }
+    for (const [step, atStep] of this.#stepAsks(lab)) {
+      const here = learnersOf(atStep).size;
+      if (here / askers < t.stepShare) continue;
+      add(
+        'step-hotspot',
+        `${here} of the ${askers} learners who asked for help in ${route} were at step ${step}`,
+        `${pct(here / askers)} of the lab's askers asked at this step (${atStep.length} questions), against a threshold of ${pct(t.stepShare)}.`,
+        atStep,
+        step,
       );
     }
 
-    // Low completion: few learners demonstrated the lab's outcome.
-    const outcomes = lab.filter((r) => r.type === 'outcome-demonstrated');
-    const completed = learnersOf(outcomes).size;
-    if (completed / learners < t.completionShare) {
-      const opened = lab.filter((r) => r.type === 'lab-opened' || r.type === 'outcome-demonstrated');
-      out.push(
-        insight(
-          'low-completion',
-          `${completed} of ${learners} learners demonstrated the outcome of ${labId}`,
-          `${pct(completed / learners)} of the lab's learners demonstrated its outcome, below a threshold of ${pct(t.completionShare)}.`,
-          opened.length === 0 ? lab : opened,
-        ),
-      );
-    }
-
-    // Explanation reliance: assistance given is mostly full explanations.
-    const given = lab.filter((r) => r.type === 'assistance-given');
-    const explained = given.filter((r) => r.depth === 'explanation');
-    if (learnersOf(given).size >= t.minCohort && explained.length / given.length >= t.explanationShare) {
-      out.push(
-        insight(
-          'explanation-reliance',
-          `${explained.length} of ${given.length} answers in ${labId} were full explanations`,
-          `${pct(explained.length / given.length)} of assistance given in the lab was at explanation depth, against a threshold of ${pct(t.explanationShare)}.`,
-          given,
-        ),
-      );
-    }
+    /** One rule over a part of some records: enough learners behind the part, and a large enough share of the whole. */
+    const share = (
+      type: string,
+      whole: readonly RecordedEvidence[],
+      inPart: (r: RecordedEvidence) => boolean,
+      threshold: number,
+      claim: (part: number, whole: number) => string,
+      measure: string,
+    ) => {
+      const part = whole.filter(inPart);
+      // Written this way round so that a share of nothing reports nothing.
+      if (!(learnersOf(part).size >= t.minCohort && part.length / whole.length >= threshold)) return;
+      add(type, claim(part.length, whole.length), `${pct(part.length / whole.length)} of ${measure}, against a threshold of ${pct(threshold)}.`, part);
+    };
+    const of = (type: EvidenceType) => lab.filter((r) => r.type === type);
+    // ELI-009
+    share(
+      'material-gap',
+      asks,
+      (r) => r.detail?.['reason'] === 'no-material',
+      t.gapShare,
+      (n, all) => `${n} of ${all} questions in ${route} found no course material to answer from`,
+      'questions in the lab were refused for want of material',
+    );
+    // ELI-010
+    share(
+      'unhelpful-answers',
+      of('assistance-rated'),
+      (r) => r.detail?.['helped'] === 'no',
+      t.unhelpfulShare,
+      (n, all) => `${n} of ${all} ratings in ${route} say the answer did not help`,
+      'ratings in the lab say the answer did not help',
+    );
+    // ELI-011
+    share(
+      'discarded-drafts',
+      of('draft-reviewed'),
+      (r) => r.detail?.['decision'] === 'discarded',
+      t.discardShare,
+      (n, all) => `${n} of ${all} drafts reviewed in ${route} were discarded`,
+      'drafts reviewed in the lab were discarded',
+    );
+    // ELI-012
+    share(
+      'explanation-reliance',
+      of('assistance-given'),
+      (r) => r.depth === 'explanation',
+      t.explanationShare,
+      (n, all) => `${n} of ${all} answers in ${route} were full explanations`,
+      'answers in the lab were at explanation depth',
+    );
     return out;
   }
 
@@ -210,10 +232,10 @@ export class ExplainLabInsightsService implements ExplainLabInsights {
       // ELI-005
       if (summary.learners < this.#t.minCohort) continue;
       out.push({
-        id: ['model', c.type, courseId, ...(c.labId === undefined ? [] : [c.labId]), ...(c.stepId === undefined ? [] : [c.stepId])].join(':'),
+        id: ['model', c.type, courseId, ...(c.route === undefined ? [] : [c.route]), ...(c.stepId === undefined ? [] : [c.stepId])].join(':'),
         type: c.type,
         courseId,
-        ...(c.labId === undefined ? {} : { labId: c.labId }),
+        ...(c.route === undefined ? {} : { route: c.route }),
         ...(c.stepId === undefined ? {} : { stepId: c.stepId }),
         claim: c.claim,
         // ELI-003: labelled by the use case, whatever the source says.

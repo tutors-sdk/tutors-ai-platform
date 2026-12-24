@@ -20,6 +20,7 @@ describe('heap soak', () => {
     expect(result.statuses[200]).toBeGreaterThan(0);
     expect(result.statuses[201]).toBeGreaterThan(0);
     expect(result.statuses[400]).toBeGreaterThan(0);
+    expect(result.statuses[401]).toBeGreaterThan(0);
     expect(result.statuses[404]).toBeGreaterThan(0);
     expect(verdict.leaking, `projected growth ${mib(verdict.projectedGrowthBytes)} MiB exceeds ${mib(MAX_GROWTH_BYTES)} MiB`).toBe(false);
     expect(result.strayTimers).toBe(0);

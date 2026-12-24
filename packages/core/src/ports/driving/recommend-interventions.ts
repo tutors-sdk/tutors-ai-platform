@@ -11,5 +11,5 @@ export interface InterventionRecommendation {
 
 /** Driving port: derive lecturer-facing recommendations from verified insights. */
 export interface RecommendInterventions {
-  recommend(courseId: string, labId?: string): Promise<readonly InterventionRecommendation[]>;
+  recommend(courseId: string, route?: string): Promise<readonly InterventionRecommendation[]>;
 }

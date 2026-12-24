@@ -5,10 +5,10 @@ import { EvaluateCapabilityService, type AssistStudent, type Clock, type Evaluat
 import { HttpAssistStudent } from './http-assist.ts';
 import { accepted, summarise } from './summary.ts';
 
-const USAGE = `Usage: tutors-ai-eval --api <inference API URL> --golden <set.json> [--previous <report.json>] [--out <report.json>] [--max-latency-ms <n>]`;
+const USAGE = `Usage: tutors-ai-eval --api <inference API URL> --token-file <file> --golden <set.json> [--previous <report.json>] [--out <report.json>] [--max-latency-ms <n>]`;
 
 export interface CliDeps {
-  readonly assist?: (api: string) => AssistStudent;
+  readonly assist?: (api: string, token: string) => AssistStudent;
   readonly clock?: Clock;
   readonly log?: (line: string) => void;
 }
@@ -22,6 +22,8 @@ export async function run(argv: readonly string[], deps: CliDeps = {}): Promise<
       args: [...argv],
       options: {
         api: { type: 'string' },
+        // A file, so the token is in neither the process list nor the shell history.
+        'token-file': { type: 'string' },
         golden: { type: 'string' },
         previous: { type: 'string' },
         out: { type: 'string' },
@@ -33,14 +35,16 @@ export async function run(argv: readonly string[], deps: CliDeps = {}): Promise<
     return 2;
   }
   const maxLatencyMs = Number(args['max-latency-ms']);
-  if (args.api === undefined || args.golden === undefined || !Number.isInteger(maxLatencyMs) || maxLatencyMs <= 0) {
+  const tokenFile = args['token-file'];
+  if (args.api === undefined || tokenFile === undefined || args.golden === undefined || !Number.isInteger(maxLatencyMs) || maxLatencyMs <= 0) {
     log(USAGE);
     return 2;
   }
+  const token = (await readFile(tokenFile, 'utf8')).trim();
   const set = toGoldenSet(JSON.parse(await readFile(args.golden, 'utf8')));
   const previous = args.previous === undefined ? undefined : (JSON.parse(await readFile(args.previous, 'utf8')) as EvaluationReport);
   const service = new EvaluateCapabilityService({
-    assist: (deps.assist ?? ((api) => new HttpAssistStudent(api)))(args.api),
+    assist: (deps.assist ?? ((api, t) => new HttpAssistStudent(api, t)))(args.api, token),
     clock: deps.clock ?? { now: () => new Date() },
     config: { maxLatencyMs },
   });

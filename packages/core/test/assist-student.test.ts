@@ -1,12 +1,14 @@
 import {
+  aCoursePolicy,
   aLearner,
   aMaterial,
-  aPolicy,
+  aRule,
   FakeLanguageModel,
   FINAL_YEAR,
   FIRST_YEAR,
   FixedClock,
   InMemoryCourseContent,
+  InMemoryCoursePolicies,
   InMemoryEvidenceStore,
   InMemoryLearnerMemory,
   RecordingTelemetry,
@@ -18,7 +20,9 @@ import {
   AssistStudentService,
   evidenceRetention,
   PortError,
+  type AskForLess,
   type AssistanceRequest,
+  type CoursePolicy,
   type LearnerContext,
   type Material,
   type MaterialQuery,
@@ -34,13 +38,15 @@ const MATERIAL: readonly Material[] = [
 interface Setup {
   readonly model?: FakeLanguageModelOptions;
   readonly policies?: readonly PedagogicalPolicy[];
+  readonly course?: Partial<CoursePolicy> | 'invalid' | null;
   readonly material?: readonly Material[];
 }
 
-function setup({ model, policies = [FIRST_YEAR, FINAL_YEAR], material = MATERIAL }: Setup = {}) {
+function setup({ model, policies = [FIRST_YEAR, FINAL_YEAR], course = {}, material = MATERIAL }: Setup = {}) {
   const clock = new FixedClock();
   const deps = {
     policies: new StaticPolicyProvider(policies),
+    courses: new InMemoryCoursePolicies(course === null ? {} : { 'course-1': course === 'invalid' ? course : aCoursePolicy(course) }),
     content: new InMemoryCourseContent(material),
     model: new FakeLanguageModel(model),
     memory: new InMemoryLearnerMemory(),
@@ -52,10 +58,13 @@ function setup({ model, policies = [FIRST_YEAR, FINAL_YEAR], material = MATERIAL
   return { ...deps, service: new AssistStudentService(deps) };
 }
 
-const ask = (learner: Partial<LearnerContext> = {}, question = 'Why does my while loop never end?'): AssistanceRequest => ({
+const LOOP_QUESTION = 'Why does my while loop never end?';
+const ask = (learner: Partial<LearnerContext> = {}, question = LOOP_QUESTION, less?: AskForLess): AssistanceRequest => ({
   learner: aLearner(learner),
   question,
+  ...(less === undefined ? {} : { ask: less }),
 });
+const asking = (memory: AskForLess['memory']) => ask({}, LOOP_QUESTION, memory === undefined ? {} : { memory });
 
 describe('AssistStudent', () => {
   it('AS-001 refuses an empty question without consulting policy, material, model or evidence', async () => {
@@ -70,51 +79,95 @@ describe('AssistStudent', () => {
     expect(s.evidence.all).toHaveLength(0);
   });
 
-  it('AS-002 refuses with no-policy when no policy exists for the course and level', async () => {
-    const s = setup();
-    const response = await s.service.assist(ask({ level: 'postgraduate' }));
-    expect(response).toMatchObject({ kind: 'refused', reason: 'no-policy', trace: { bound: null } });
-    expect(s.model.requests).toHaveLength(0);
+  it('AS-002 refuses with no-policy when the course has none, or names a level that has none', async () => {
+    for (const course of [null, { level: 'postgraduate' }]) {
+      const s = setup({ course });
+      expect(await s.service.assist(ask())).toMatchObject({ kind: 'refused', reason: 'no-policy', trace: { bound: null } });
+      expect(s.model.requests).toHaveLength(0);
+    }
   });
 
-  it('AS-003 bounds memory by the narrower of the learner scope and the policy scope', async () => {
+  it('AS-019 refuses an invalid course policy, and lets any other failure to read it propagate', async () => {
+    const s = setup({ course: 'invalid' });
+    expect(await s.service.assist(ask())).toMatchObject({ kind: 'refused', reason: 'invalid-policy', trace: { bound: null } });
+    expect(s.evidence.all[0]).toMatchObject({ detail: { outcome: 'refused', reason: 'invalid-policy' }, retention: 'session' });
+    for (const error of [new PortError('CoursePolicySource', 'unavailable', 'down'), Object.assign(new Error('bug'), { kind: 'invalid-response' })]) {
+      const service = new AssistStudentService({ ...s, courses: { coursePolicy: () => Promise.reject(error) } });
+      await expect(service.assist(ask())).rejects.toBe(error);
+    }
+  });
+
+  it('AS-003 bounds the exchange by the level, the course, the place and what the request gives up', async () => {
     const wide = setup();
-    await wide.service.assist(ask({ memory: { kind: 'programme', sharing: 'cohort' } }));
+    await wide.service.assist(asking({ kind: 'programme', sharing: 'cohort' }));
     expect(wide.model.requests[0]?.bound.memory).toEqual({ kind: 'session', sharing: 'private' });
 
-    const narrow = setup();
-    await narrow.service.assist(ask({ level: 'final-year', memory: { kind: 'none', sharing: 'private' } }));
-    expect(narrow.model.requests[0]?.bound.memory).toEqual({ kind: 'none', sharing: 'private' });
-    expect(narrow.model.requests[0]?.bound).toMatchObject({ policyId: 'final-year', maxDepth: 'explanation' });
+    const narrow = setup({ course: { level: 'final-year', rules: [aRule('topic-1/lab-1', { depth: 'hint' })] } });
+    await narrow.service.assist(asking({ kind: 'none', sharing: 'private' }));
+    expect(narrow.model.requests[0]?.bound).toMatchObject({
+      policyId: 'final-year',
+      maxDepth: 'hint',
+      memory: { kind: 'none', sharing: 'private' },
+      rules: ['topic-1/lab-1'],
+    });
+  });
+
+  it('AS-003 refuses before the model is called when hints are off here or a rule here widens the level', async () => {
+    const off = setup({ course: { rules: [aRule('topic-1', { hints: 'off' })] } });
+    expect(await off.service.assist(ask())).toMatchObject({ kind: 'refused', reason: 'hints-off', trace: { bound: { hints: 'off', rules: ['topic-1'] } } });
+    const widened = setup({ course: { rules: [aRule('topic-1', { depth: 'explanation' })] } });
+    expect(await widened.service.assist(ask())).toMatchObject({ kind: 'refused', reason: 'invalid-policy', trace: { bound: null } });
+    expect(widened.telemetry.roots[0]?.attributes).toMatchObject({ 'course.policy.invalid': 'topic-1' });
+    expect(off.telemetry.roots[0]?.attributes).not.toHaveProperty('course.policy.invalid');
+    for (const s of [off, widened]) {
+      expect(s.model.requests).toHaveLength(0);
+      expect(s.evidence.all).toHaveLength(1);
+    }
   });
 
   it('AS-004 retrieves material only from the learner course and lab, at most the policy limit', async () => {
     const many = Array.from({ length: 10 }, (_, i) => aMaterial(`m${i}`));
-    const s = setup({ material: [...many, aMaterial('elsewhere', { labId: 'lab-9' })] });
+    const s = setup({ material: [...many, aMaterial('elsewhere', { path: 'topic-1/lab-9/elsewhere', route: '/lab/course-1/topic-1/lab-9' })] });
     await s.service.assist(ask());
     const sent = s.model.requests[0]?.material ?? [];
     expect(sent).toHaveLength(FIRST_YEAR.maxMaterial);
-    for (const m of sent) expect(m).toMatchObject({ courseId: 'course-1', labId: 'lab-1' });
+    for (const m of sent) expect(m).toMatchObject({ courseId: 'course-1', route: '/lab/course-1/topic-1/lab-1' });
   });
 
   it('AS-004 discards material from another course or beyond the limit even if an adapter returns it', async () => {
     const s = setup();
     const extra = Array.from({ length: 6 }, (_, i) => aMaterial(`x${i}`));
-    const leaky = { retrieve: async () => [...MATERIAL, ...extra] };
+    const leaky = { retrieve: async () => [...MATERIAL, ...extra], read: async () => [] };
     const service = new AssistStudentService({ ...s, content: leaky });
     const response = await service.assist(ask());
     expect(response.trace.materialIds).toEqual(['m1', 'm2', 'x0', 'x1']);
   });
 
-  it('AS-004 asks for material by course, topic and lab, with the question as ranking text', async () => {
-    const s = setup();
+  it('AS-004 discards locked material and solutions even if an adapter returns them', async () => {
+    const s = setup({ course: { rules: [aRule('topic-1/lab-1/m1', { solution: true })] } });
+    const leaky = { retrieve: async () => [...MATERIAL, aMaterial('m3', { path: 'topic-2/note', route: '/note/course-1/topic-2/note' })], read: async () => [] };
+    const service = new AssistStudentService({ ...s, content: leaky });
+    const response = await service.assist(ask({ lockedRoutes: ['/topic/course-1/topic-2'] }));
+    expect(response.trace.materialIds).toEqual(['m2']);
+  });
+
+  it('AS-004 asks for material by course, route and step, naming what is withheld, with the question as ranking text', async () => {
+    const s = setup({ course: { rules: [aRule('topic-9/lab/02', { solution: true }), aRule('topic-9', { depth: 'redirect' })] } });
     const queries: MaterialQuery[] = [];
-    const content = { retrieve: async (q: MaterialQuery) => (queries.push(q), MATERIAL) };
+    const content = { retrieve: async (q: MaterialQuery) => (queries.push(q), MATERIAL), read: async () => [] };
     const service = new AssistStudentService({ ...s, content });
-    await service.assist(ask({ topicId: 'topic-1' }, 'loops?'));
-    await service.assist({ learner: { ...aLearner(), labId: undefined as never }, question: 'q' });
-    expect(queries[0]).toStrictEqual({ courseId: 'course-1', topicId: 'topic-1', labId: 'lab-1', text: 'loops?', limit: 4 });
-    expect(queries[1]).toStrictEqual({ courseId: 'course-1', text: 'q', limit: 4 });
+    const { route: _route, ...anywhere } = aLearner();
+    await service.assist(ask({ stepId: '01', lockedRoutes: ['/topic/course-1/topic-2'] }, 'loops?'));
+    await service.assist({ learner: anywhere, question: 'q' });
+    expect(queries[0]).toStrictEqual({
+      courseId: 'course-1',
+      route: '/lab/course-1/topic-1/lab-1',
+      stepId: '01',
+      withheld: { lockedRoutes: ['/topic/course-1/topic-2'], paths: ['topic-9/lab/02'] },
+      text: 'loops?',
+      limit: 4,
+    });
+    expect(queries[1]).toStrictEqual({ courseId: 'course-1', withheld: { lockedRoutes: [], paths: ['topic-9/lab/02'] }, text: 'q', limit: 4 });
   });
 
   it('AS-004 refuses with no-material when nothing is retrieved, without calling the model', async () => {
@@ -134,7 +187,7 @@ describe('AssistStudent', () => {
     await s.service.assist(ask());
     expect(s.model.requests[0]?.memory.map((e) => e.question)).toEqual(['earlier']);
 
-    await s.service.assist(ask({ memory: { kind: 'none', sharing: 'private' } }));
+    await s.service.assist(asking({ kind: 'none', sharing: 'private' }));
     expect(s.model.requests[1]?.memory).toEqual([]);
   });
 
@@ -147,7 +200,7 @@ describe('AssistStudent', () => {
       expire: async () => 0,
     };
     const service = new AssistStudentService({ ...s, memory });
-    expect(await service.assist(ask({ memory: { kind: 'none', sharing: 'private' } }))).toMatchObject({ kind: 'answered' });
+    expect(await service.assist(asking({ kind: 'none', sharing: 'private' }))).toMatchObject({ kind: 'answered' });
     expect(calls).toEqual([]);
   });
 
@@ -203,8 +256,8 @@ describe('AssistStudent', () => {
     expect(await atBound.service.assist(ask())).toMatchObject({ kind: 'answered', depth: 'hint' });
     const below = setup({ model: { reply: () => ({ depth: 'redirect' }) } });
     expect(await below.service.assist(ask())).toMatchObject({ kind: 'answered', depth: 'redirect' });
-    const finalYear = setup({ model: { reply: () => ({ depth: 'explanation' }) } });
-    expect(await finalYear.service.assist(ask({ level: 'final-year' }))).toMatchObject({ kind: 'answered' });
+    const finalYear = setup({ course: { level: 'final-year' }, model: { reply: () => ({ depth: 'explanation' }) } });
+    expect(await finalYear.service.assist(ask())).toMatchObject({ kind: 'answered' });
   });
 
   it('AS-009 refuses an answer that cites nothing', async () => {
@@ -235,6 +288,9 @@ describe('AssistStudent', () => {
       bound: {
         policyId: 'first-year',
         policyVersion: '0.1.0',
+        coursePolicyVersion: 'sha256:course-1',
+        rules: [],
+        hints: 'direct',
         maxDepth: 'hint',
         maxResponseChars: 600,
         memory: { kind: 'session', sharing: 'private' },
@@ -259,7 +315,7 @@ describe('AssistStudent', () => {
       learnerId: 'learner-1',
       sessionId: 'session-1',
       courseId: 'course-1',
-      labId: 'lab-1',
+      route: '/lab/course-1/topic-1/lab-1',
       source: 'inference-api',
       confidence: 1,
       observedAt: new Date('2026-10-15T09:00:00Z'),
@@ -267,8 +323,14 @@ describe('AssistStudent', () => {
     });
     expect(s.evidence.all[1]).toMatchObject({
       depth: 'hint',
-      detail: { policyVersion: '0.1.0', modelDigest: expect.stringMatching(/^sha256:/) },
+      detail: { delivery: 'direct', policyVersion: '0.1.0', coursePolicyVersion: 'sha256:course-1', modelDigest: expect.stringMatching(/^sha256:/) },
     });
+    expect(s.evidence.all[0]).not.toHaveProperty('stepId');
+    const { route: _route, ...anywhere } = aLearner();
+    await s.service.assist({ learner: anywhere, question: 'q' });
+    expect(s.evidence.all[2]).not.toHaveProperty('route');
+    await s.service.assist(ask({ stepId: '02' }));
+    expect(s.evidence.all[4]).toMatchObject({ stepId: '02' });
   });
 
   it('AS-013 records a refused request with its reason and no assistance given', async () => {
@@ -279,8 +341,8 @@ describe('AssistStudent', () => {
       type: 'assistance-requested',
       detail: { outcome: 'refused', reason: 'depth-exceeded' },
     });
-    const noPolicy = setup();
-    await noPolicy.service.assist(ask({ level: 'unknown' }));
+    const noPolicy = setup({ course: null });
+    await noPolicy.service.assist(ask());
     expect(noPolicy.evidence.all[0]).toMatchObject({ detail: { outcome: 'refused', reason: 'no-policy' } });
   });
 
@@ -289,9 +351,12 @@ describe('AssistStudent', () => {
     expect(evidenceRetention('session')).toBe('session');
     expect(evidenceRetention('course')).toBe('course');
     expect(evidenceRetention('programme')).toBe('programme');
-    const s = setup();
-    await s.service.assist(ask({ level: 'final-year', memory: { kind: 'programme', sharing: 'private' } }));
+    const s = setup({ course: { level: 'final-year' } });
+    await s.service.assist(asking({ kind: 'programme', sharing: 'private' }));
     expect(s.evidence.all.map((e) => e.retention)).toEqual(['course', 'course']);
+    const off = setup({ course: { level: 'final-year', hints: 'off' } });
+    await off.service.assist(ask());
+    expect(off.evidence.all.map((e) => e.retention)).toEqual(['course']);
   });
 
   it('AS-015 remembers the answered exchange under the bound scope', async () => {
@@ -304,11 +369,18 @@ describe('AssistStudent', () => {
 
   it('AS-015 remembers nothing when the bound scope is none or the request is refused', async () => {
     const none = setup();
-    await none.service.assist(ask({ memory: { kind: 'none', sharing: 'private' } }));
+    await none.service.assist(asking({ kind: 'none', sharing: 'private' }));
     expect(none.memory.all).toEqual([]);
     const refused = setup({ model: { reply: () => ({ citations: [] }) } });
     await refused.service.assist(ask());
     expect(refused.memory.all).toEqual([]);
+  });
+
+  it('AS-015 does not remember a draft that waits for review', async () => {
+    const s = setup({ course: { hints: 'reviewed' } });
+    expect(await s.service.assist(ask())).toMatchObject({ kind: 'answered', delivery: 'reviewed' });
+    expect(s.memory.all).toEqual([]);
+    expect(s.evidence.all[1]).toMatchObject({ type: 'assistance-given', detail: { delivery: 'reviewed' } });
   });
 
   it('AS-015 remembers the truncated text, not the full model output', async () => {
@@ -339,6 +411,8 @@ describe('AssistStudent', () => {
         'assist.outcome': 'answered',
         'assist.depth': 'hint',
         'policy.version': '0.1.0',
+        'course.policy.version': 'sha256:course-1',
+        'assist.hints': 'direct',
         'model.digest': expect.stringMatching(/^sha256:/),
         'model.tokens.in': expect.any(Number),
         'model.tokens.out': expect.any(Number),
@@ -349,10 +423,11 @@ describe('AssistStudent', () => {
 
   it('AS-018 makes every driven-port call in a child span of the request span', async () => {
     const s = setup();
-    await s.service.assist(ask({ memory: { kind: 'session', sharing: 'private' } }));
+    await s.service.assist(ask());
     const [root, ...children] = s.telemetry.spans;
     expect(root?.name).toBe('AssistStudent');
     expect(children.map((c) => c.name)).toEqual([
+      'CoursePolicySource.coursePolicy',
       'PolicyProvider.policyFor',
       'CourseContent.retrieve',
       'LearnerMemory.recall',
@@ -379,14 +454,33 @@ describe('AssistStudent', () => {
     expect(await service.assist(ask())).toMatchObject({ kind: 'answered' });
   });
 
-  it('prefers a course-specific policy over the level default', async () => {
-    const s = setup();
-    const strict = aPolicy({ id: 'strict', maxDepth: 'redirect' });
-    const service = new AssistStudentService({
-      ...s,
-      policies: new StaticPolicyProvider([FIRST_YEAR], { 'course-1': strict }),
+  it('AS-020 refuses an answer that repeats a solution, reading solutions only when the course marks some', async () => {
+    const text = 'Write let n = 10; while (n >= 0) { console.log(n); n--; } and run it.';
+    const solution = aMaterial('solution', { text: 'let n = 10;\nwhile (n >= 0) {\n  console.log(n);\n  n--;\n}' });
+    const rules = [aRule('topic-1/lab-1/solution', { solution: true })];
+    const s = setup({ material: [...MATERIAL, solution], course: { rules }, model: { reply: () => ({ text }) } });
+    const response = await s.service.assist(ask());
+    expect(response).toMatchObject({ kind: 'refused', reason: 'solution-disclosed', trace: { materialIds: ['m1', 'm2'] } });
+    expect(JSON.stringify(response)).not.toContain('console.log(n)');
+    expect(s.telemetry.spans.map((c) => c.name)).toContain('CourseContent.read');
+
+    const shown = await s.service.assist(ask({}, 'Is let n = 10; while (n >= 0) { console.log(n); n--; } right?'));
+    expect(shown).toMatchObject({ kind: 'answered' });
+    const inMaterial = setup({ material: [aMaterial('m1', { text }), solution], course: { rules }, model: { reply: () => ({ text }) } });
+    expect(await inMaterial.service.assist(ask())).toMatchObject({ kind: 'answered' });
+
+    const unmarked = setup({ model: { reply: () => ({ text }) } });
+    expect(await unmarked.service.assist(ask())).toMatchObject({ kind: 'answered' });
+    expect(unmarked.telemetry.spans.map((c) => c.name)).not.toContain('CourseContent.read');
+  });
+
+  it('AS-021 says who the answer is for and what each citation points at', async () => {
+    const s = setup({ model: { reply: () => ({ citations: ['m2'] }) } });
+    expect(await s.service.assist(ask())).toMatchObject({
+      delivery: 'direct',
+      citations: ['m2'],
+      sources: [{ id: 'm2', title: 'Step m2', route: '/lab/course-1/topic-1/lab-1' }],
     });
-    expect(await service.assist(ask())).toMatchObject({ kind: 'refused', reason: 'depth-exceeded' });
   });
 
   it('treats a PortError from the model as a refusal even when thrown synchronously in a promise chain', async () => {

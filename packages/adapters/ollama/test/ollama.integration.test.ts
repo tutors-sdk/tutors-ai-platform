@@ -1,5 +1,6 @@
 import { AssistStudentService, REFUSAL_REASONS } from '@tutors-ai/core';
 import {
+  aCoursePolicy,
   aLearner,
   FINAL_YEAR,
   FIRST_YEAR,
@@ -10,6 +11,7 @@ import {
   StaticPolicyProvider,
   aMaterial,
   InMemoryCourseContent,
+  InMemoryCoursePolicies,
 } from '@tutors-ai/testing';
 import { describe, expect, it } from 'vitest';
 import { OllamaLanguageModel } from '../src/index.ts';
@@ -51,6 +53,7 @@ describe.skipIf(!enabled)('AssistStudent with a real model', () => {
     const clock = new FixedClock();
     const service = new AssistStudentService({
       policies: new StaticPolicyProvider([FIRST_YEAR, FINAL_YEAR]),
+      courses: new InMemoryCoursePolicies({ 'course-1': aCoursePolicy() }),
       content: new InMemoryCourseContent([
         aMaterial('loops-01', { title: 'While loops', text: 'A while loop repeats while its condition is true. If nothing changes the condition, it never ends.' }),
         aMaterial('loops-02', { title: 'For loops', text: 'A for loop has an initialiser, a condition and an increment.' }),

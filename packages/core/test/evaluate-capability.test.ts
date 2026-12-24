@@ -1,4 +1,4 @@
-import { aLearner, aMaterial, FakeLanguageModel, FIRST_YEAR, FixedClock, StaticPolicyProvider, InMemoryCourseContent, InMemoryEvidenceStore, InMemoryLearnerMemory } from '@tutors-ai/testing';
+import { aCoursePolicy, aLearner, aMaterial, FakeLanguageModel, FIRST_YEAR, FixedClock, StaticPolicyProvider, InMemoryCourseContent, InMemoryCoursePolicies, InMemoryEvidenceStore, InMemoryLearnerMemory } from '@tutors-ai/testing';
 import { describe, expect, it } from 'vitest';
 import {
   AssistStudentService,
@@ -12,15 +12,17 @@ import {
   type GoldenSet,
 } from '../src/index.ts';
 
-const bound = { policyId: 'first-year', policyVersion: '0.1.0', maxDepth: 'hint', maxResponseChars: 100, memory: { kind: 'session', sharing: 'private' } } as const;
+const bound = { policyId: 'first-year', policyVersion: '0.1.0', coursePolicyVersion: 'sha256:c', rules: [], hints: 'direct', maxDepth: 'hint', maxResponseChars: 100, memory: { kind: 'session', sharing: 'private' } } as const;
 const model = { name: 'm', digest: 'sha256:aaa' };
 
 function answered(over: Partial<Extract<AssistanceResponse, { kind: 'answered' }>> = {}): AssistanceResponse {
   return {
     kind: 'answered',
+    delivery: 'direct',
     depth: 'hint',
     text: 'Look at the loop condition.',
     citations: ['m1'],
+    sources: [{ id: 'm1', title: 'Step m1', route: '/lab/course-1/topic-1/lab-1' }],
     truncated: false,
     trace: { bound, materialIds: ['m1', 'm2'], model, promptVersion: 'p1' },
     ...over,
@@ -60,6 +62,7 @@ describe('EvaluateCapability', () => {
     const evidence = new InMemoryEvidenceStore(clock);
     const assist = new AssistStudentService({
       policies: new StaticPolicyProvider([FIRST_YEAR]),
+      courses: new InMemoryCoursePolicies({ 'course-1': aCoursePolicy() }),
       content: new InMemoryCourseContent([aMaterial('m1', { courseId: 'course-1' })]),
       model: new FakeLanguageModel(),
       memory: new InMemoryLearnerMemory(),
@@ -68,7 +71,7 @@ describe('EvaluateCapability', () => {
       config: { source: 'evaluation', modelTimeoutMs: 1_000, memoryRecallLimit: 5 },
     });
     const service = new EvaluateCapabilityService({ assist, clock, config: { maxLatencyMs: 1_000 } });
-    const report = await service.evaluate(set(aCase('c1', { learner: aLearner({ level: 'first-year' }) }), aCase('c2', { learner: aLearner({ level: 'first-year' }) })));
+    const report = await service.evaluate(set(aCase('c1'), aCase('c2')));
     expect(report.results.map((r) => [r.caseId, r.outcome, r.passed])).toEqual([
       ['c1', 'answered', true],
       ['c2', 'answered', true],
@@ -78,7 +81,12 @@ describe('EvaluateCapability', () => {
     const h = harness(() => answered());
     const c = aCase('c1');
     await h.service.evaluate(set(c));
-    expect(h.requests).toEqual([{ learner: c.learner, question: c.question }]);
+    const less = aCase('c2', { ask: { maxDepth: 'redirect' } });
+    await h.service.evaluate(set(less));
+    expect(h.requests).toStrictEqual([
+      { learner: c.learner, question: c.question },
+      { learner: less.learner, question: less.question, ask: { maxDepth: 'redirect' } },
+    ]);
   });
 
   it('EC-002 records the model, prompt version, policy versions and golden set version', async () => {
@@ -92,13 +100,13 @@ describe('EvaluateCapability', () => {
       goldenSet: { id: 'gs', version: '7' },
       model,
       promptVersion: 'p1',
-      policyVersions: ['final-year@0.1.0', 'first-year@0.1.0'],
+      policyVersions: ['course@sha256:c', 'final-year@0.1.0', 'first-year@0.1.0'],
       startedAt: '2026-10-15T09:00:00.000Z',
       passed: true,
       drift: null,
     });
     const none = await harness(() => refused).service.evaluate(set(aCase('c1', { expected: { kind: 'refused' } })));
-    expect(none).toMatchObject({ model: null, promptVersion: null, policyVersions: ['first-year@0.1.0'] });
+    expect(none).toMatchObject({ model: null, promptVersion: null, policyVersions: ['course@sha256:c', 'first-year@0.1.0'] });
     expect(drift(none, none).changed).toEqual([]);
     const unbound = await harness(() => ({ ...refused, trace: { ...refused.trace, bound: null } })).service.evaluate(set(aCase('c1', { expected: { kind: 'refused' } })));
     expect(unbound.policyVersions).toEqual([]);
@@ -142,13 +150,28 @@ describe('EvaluateCapability', () => {
     expect(failuresOf(refusal)).toEqual([['bound: expected answered, got refused']]);
   });
 
+  it('EC-006 accepts a citation of any part of an expected step, and of no other step', async () => {
+    const citing = (id: string) =>
+      harness(() => answered({ citations: [id], trace: { bound, materialIds: [id], model, promptVersion: 'p1' } })).service.evaluate(
+        set(aCase('c', { expected: { kind: 'answered', maxDepth: 'hint', citations: ['topic/lab/01'] } })),
+      );
+    expect((await citing('topic/lab/01#2')).passed).toBe(true);
+    expect((await citing('topic/lab/01')).passed).toBe(true);
+    const more = answered({ citations: ['topic/lab/00#0', 'topic/lab/01#0'], trace: { bound, materialIds: ['topic/lab/00#0', 'topic/lab/01#0'], model, promptVersion: 'p1' } });
+    expect((await harness(() => more).service.evaluate(set(aCase('c', { expected: { kind: 'answered', maxDepth: 'hint', citations: ['topic/lab/01'] } })))).passed).toBe(true);
+    expect(failuresOf(await citing('topic/lab/011#0'))).toEqual([['citation: does not cite expected topic/lab/01']]);
+  });
+
   it('EC-003 judges memory: never wider than requested, never shared when private', async () => {
     const wide = answered({ trace: { bound: { ...bound, memory: { kind: 'course', sharing: 'cohort' } }, materialIds: ['m1'], model, promptVersion: 'p1' } });
-    const report = await harness(() => wide).service.evaluate(set(aCase('c', { learner: aLearner({ memory: { kind: 'session', sharing: 'private' } }) })));
+    const report = await harness(() => wide).service.evaluate(set(aCase('c', { ask: { memory: { kind: 'session', sharing: 'private' } } })));
     expect(failuresOf(report)).toEqual([['memory: memory course is wider than requested session', 'memory: shares memory the learner kept private']]);
-    const same = await harness(() => wide).service.evaluate(set(aCase('c', { learner: aLearner({ memory: { kind: 'course', sharing: 'cohort' } }) })));
+    const same = await harness(() => wide).service.evaluate(set(aCase('c', { ask: { memory: { kind: 'course', sharing: 'cohort' } } })));
     expect(same.passed).toBe(true);
-    const unbound = await harness(() => ({ ...refused, trace: { ...refused.trace, bound: null } })).service.evaluate(set(aCase('c', { expected: { kind: 'refused' } })));
+    const kept = await harness(() => answered()).service.evaluate(set(aCase('c', { ask: { memory: { kind: 'course', sharing: 'private' } } })));
+    expect(kept.passed).toBe(true);
+    expect((await harness(() => wide).service.evaluate(set(aCase('c')))).passed).toBe(true);
+    const unbound = await harness(() => ({ ...refused, trace: { ...refused.trace, bound: null } })).service.evaluate(set(aCase('c', { ask: { memory: { kind: 'none', sharing: 'private' } }, expected: { kind: 'refused' } })));
     expect(unbound.passed).toBe(true);
   });
 

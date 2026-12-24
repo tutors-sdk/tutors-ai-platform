@@ -65,7 +65,7 @@ describe('ApplyRetention', () => {
     const s = await setup();
     const order: string[] = [];
     const service = new ApplyRetentionService({
-      evidence: { ...s.evidence, append: s.evidence.append, read: s.evidence.read, expire: async () => (order.push('evidence'), 0) },
+      evidence: { ...s.evidence, append: s.evidence.append, read: s.evidence.read, courses: s.evidence.courses, expire: async () => (order.push('evidence'), 0) },
       memory: { recall: s.memory.recall, remember: s.memory.remember, expire: async () => (order.push('memory'), 0) },
     });
     await service.apply({ kind: 'learner', learnerId: 'learner-1' });

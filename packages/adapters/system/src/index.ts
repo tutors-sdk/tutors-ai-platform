@@ -6,3 +6,6 @@ export class SystemClock implements Clock {
     return new Date();
   }
 }
+
+/** A signal that aborts after `ms` of the host's time. */
+export const deadline = (ms: number): AbortSignal => AbortSignal.timeout(ms);

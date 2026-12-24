@@ -37,12 +37,8 @@ spec:
                     secretKeyRef:
                       name: postgres-app
                       key: url
-                - name: COURSE_EXPORT_DIR
-                  value: /course-exports
                 - name: OTEL_EXPORTER_OTLP_ENDPOINT
                   value: http://otel-collector:4318
-                - name: EVIDENCE_SOURCE
-                  value: insights-worker
               resources:
                 requests:
                   cpu: 250m
@@ -57,16 +53,9 @@ spec:
                 capabilities:
                   drop: [ALL]
               volumeMounts:
-                - name: course-exports
-                  mountPath: /course-exports
-                  readOnly: true
                 - name: tmp
                   mountPath: /tmp
           volumes:
-            - name: course-exports
-              persistentVolumeClaim:
-                claimName: course-exports
-                readOnly: true
             - name: tmp
               emptyDir:
                 sizeLimit: 256Mi

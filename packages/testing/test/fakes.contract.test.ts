@@ -1,10 +1,15 @@
+import type { Host } from '@tutors-ai/core';
 import {
   aMaterial,
   courseContentContract,
+  coursePolicyContract,
   evidenceStoreContract,
+  FakeIdentity,
   FakeLanguageModel,
   FixedClock,
+  identityContract,
   InMemoryCourseContent,
+  InMemoryCoursePolicies,
   InMemoryEvidenceStore,
   InMemoryInsightStore,
   insightStoreContract,
@@ -37,17 +42,39 @@ languageModelContract('FakeLanguageModel', {
 
 courseContentContract('InMemoryCourseContent', {
   content: () =>
-    new InMemoryCourseContent([
-      aMaterial('c1-l1-a', { text: 'Open the lab and install Node.' }),
-      aMaterial('c1-l1-b', { text: 'Write a while loop that counts to ten.' }),
-      aMaterial('c1-l2-a', { labId: 'lab-2', text: 'Arrays in this lab.' }),
-      aMaterial('c2-l1-a', { courseId: 'course-2', text: 'Another course lab.' }),
-    ]),
+    new InMemoryCourseContent(
+      [
+        aMaterial('00', { text: 'Open the lab and install Node.' }),
+        aMaterial('01', { text: 'Write a while loop that counts to ten.' }),
+        aMaterial('02', { path: 'topic-1/lab-2/00', route: '/lab/course-1/topic-1/lab-2', text: 'Arrays in this lab.' }),
+        aMaterial('03', { path: 'topic-2/note-1', route: '/note/course-1/topic-2/note-1', text: 'Notes for another lab.' }),
+        aMaterial('04', { path: 'exam/note-1', route: '/note/course-1/exam/note-1', text: 'The exam covers memoisation.' }),
+        aMaterial('05', { courseId: 'course-2', text: 'Another course lab.' }),
+      ],
+      ['exam'],
+    ),
   courseId: 'course-1',
-  topicId: 'topic-1',
-  labId: 'lab-1',
+  route: '/lab/course-1/topic-1/lab-1',
+  stepId: '00',
   otherCourseId: 'course-2',
-  probe: { text: 'while loop counts', expectedFirstId: 'c1-l1-b' },
+  hidden: { text: 'memoisation', path: 'exam' },
+  probe: { text: 'while loop counts', expectedFirstId: '01' },
+});
+
+coursePolicyContract('InMemoryCoursePolicies', {
+  source: (policy) => new InMemoryCoursePolicies({ 'course-1': policy, 'course-3': 'invalid' }),
+  courseId: 'course-1',
+  withoutPolicyId: 'course-2',
+  invalidId: 'course-3',
+});
+
+const READER: Host = { id: 'reader', operations: ['assist', 'evidence'] };
+
+identityContract('FakeIdentity', {
+  identity: () => new FakeIdentity({ 'token-a': READER, 'token-b': READER }),
+  host: READER,
+  tokens: ['token-a', 'token-b'],
+  expiredToken: 'token-old',
 });
 
 evidenceStoreContract('InMemoryEvidenceStore', { store: () => new InMemoryEvidenceStore(new FixedClock()) });
@@ -56,7 +83,6 @@ learnerMemoryContract('InMemoryLearnerMemory', { memory: () => new InMemoryLearn
 
 policyProviderContract('StaticPolicyProvider', {
   provider: () => new StaticPolicyProvider([FIRST_YEAR, FINAL_YEAR]),
-  courseId: 'course-1',
   levels: ['first-year', 'final-year'],
 });
 

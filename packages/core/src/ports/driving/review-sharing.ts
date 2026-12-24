@@ -1,5 +1,11 @@
 import type { GovernedMemory, SharingCandidate } from '../../domain/governance.ts';
-import type { Principal } from '../driven/identity.ts';
+import type { Role } from '../../domain/learner.ts';
+
+/** Who is reviewing, as their host asserts it. */
+export interface Reviewer {
+  readonly reviewerId: string;
+  readonly role: Role;
+}
 
 export type ReviewDecision =
   | { readonly decision: 'approve'; readonly editedText?: string }
@@ -12,6 +18,6 @@ export type ReviewOutcome =
 
 /** Driving port (planned): a lecturer approves, edits or rejects memories proposed for sharing. */
 export interface ReviewSharing {
-  pending(reviewer: Principal, courseId: string): Promise<readonly SharingCandidate[]>;
-  review(reviewer: Principal, candidateId: string, decision: ReviewDecision): Promise<ReviewOutcome>;
+  pending(reviewer: Reviewer, courseId: string): Promise<readonly SharingCandidate[]>;
+  review(reviewer: Reviewer, candidateId: string, decision: ReviewDecision): Promise<ReviewOutcome>;
 }

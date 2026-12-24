@@ -131,4 +131,4 @@ keeps one issue, "Nightly quality failing", open until a night passes.
 - **Interleaving scheduler.** The bulkhead and breaker properties already explore overlapping
   calls; there is no cache or deduplication layer whose interleavings need a scheduler.
 - **Benchmarks with A/B statistics, consumer tarball matrix, API surface diff, size budgets.**
-  Nothing here is published as a library. Worth adding if `@tutors/ai-contract` is ever published.
+  Nothing here is published as a library. They come with the first published release (ADR 0009).

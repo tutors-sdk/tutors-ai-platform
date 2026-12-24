@@ -16,7 +16,7 @@ interface EvidenceRow {
   learner_id: string;
   session_id: string;
   course_id: string;
-  lab_id: string | null;
+  route: string | null;
   step_id: string | null;
   observed_at: Date;
   recorded_at: Date;
@@ -28,7 +28,7 @@ interface EvidenceRow {
 }
 
 const COLUMNS =
-  'sequence, type, learner_id, session_id, course_id, lab_id, step_id, observed_at, recorded_at, source, confidence, retention, depth, detail';
+  'sequence, type, learner_id, session_id, course_id, route, step_id, observed_at, recorded_at, source, confidence, retention, depth, detail';
 
 /** EvidenceStore over PostgreSQL. Append-only is enforced by a trigger as well as by the API. */
 export class PostgresEvidenceStore implements EvidenceStore {
@@ -45,7 +45,7 @@ export class PostgresEvidenceStore implements EvidenceStore {
   async append(e: NewEvidence): Promise<RecordedEvidence> {
     const { rows } = await this.#sql.query<EvidenceRow>(
       `insert into ${this.#table}
-         (type, learner_id, session_id, course_id, lab_id, step_id, observed_at, recorded_at, source, confidence, retention, depth, detail)
+         (type, learner_id, session_id, course_id, route, step_id, observed_at, recorded_at, source, confidence, retention, depth, detail)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        returning ${COLUMNS}`,
       [
@@ -53,7 +53,7 @@ export class PostgresEvidenceStore implements EvidenceStore {
         e.learnerId,
         e.sessionId,
         e.courseId,
-        e.labId ?? null,
+        e.route ?? null,
         e.stepId ?? null,
         e.observedAt,
         this.#clock.now(),
@@ -72,12 +72,17 @@ export class PostgresEvidenceStore implements EvidenceStore {
       `select ${COLUMNS} from ${this.#table}
        where course_id = $1
          and ($2::text is null or learner_id = $2)
-         and ($3::text is null or lab_id = $3)
+         and ($3::text is null or route = $3)
          and ($4::bigint is null or sequence > $4)
        order by sequence`,
-      [query.courseId, query.learnerId ?? null, query.labId ?? null, query.afterSequence ?? null],
+      [query.courseId, query.learnerId ?? null, query.route ?? null, query.afterSequence ?? null],
     );
     return rows.map(toRecord);
+  }
+
+  async courses(): Promise<readonly string[]> {
+    const { rows } = await this.#sql.query<{ course_id: string }>(`select distinct course_id from ${this.#table} order by course_id collate "C"`);
+    return rows.map((r) => r.course_id);
   }
 
   async expire(boundary: RetentionBoundary): Promise<number> {
@@ -105,7 +110,7 @@ function toRecord(r: EvidenceRow): RecordedEvidence {
     learnerId: r.learner_id,
     sessionId: r.session_id,
     courseId: r.course_id,
-    ...(r.lab_id === null ? {} : { labId: r.lab_id }),
+    ...(r.route === null ? {} : { route: r.route }),
     ...(r.step_id === null ? {} : { stepId: r.step_id }),
     observedAt: new Date(r.observed_at),
     recordedAt: new Date(r.recorded_at),

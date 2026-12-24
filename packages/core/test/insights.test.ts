@@ -10,158 +10,168 @@ import {
   type EvidenceStore,
   type ExplainLabInsights,
   type Insight,
+  type InsightThresholds,
   type ModelInsightSource,
   type NewEvidence,
 } from '../src/index.ts';
 
 const learners = (n: number, prefix = 'l') => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
 
+const LAB1 = '/lab/course-1/topic-1/lab-1';
+const LAB2 = '/lab/course-1/topic-1/lab-2';
+
+type Append = (o: Partial<NewEvidence>) => Promise<void>;
+
 /**
- * lab-1: 10 learners. 6 stop at step 02, 4 reach 03. 6 ask for help, 3 demonstrate the outcome,
- * 4 of 6 answers are full explanations. lab-2: 3 learners, too few to describe.
+ * Lab 1: 10 learners ask, 6 of them at step 02 and 4 at step 01; 5 questions find no material; 6 are
+ * answered, 5 of them with a full explanation; 6 rate an answer, 5 say it did not help; 6 drafts are
+ * reviewed, 5 of them discarded. Lab 2: 3 learners, too few to describe.
  */
-async function cohort(extra: (e: (o: Partial<NewEvidence>) => Promise<void>) => Promise<void> = async () => undefined) {
+async function cohort(extra: (e: Append) => Promise<void> = async () => undefined) {
   const store = new InMemoryEvidenceStore(new FixedClock());
-  const e = async (o: Partial<NewEvidence>) => void (await store.append(anEvidence(o)));
-  const all = learners(10);
-  for (const [i, learnerId] of all.entries()) {
-    await e({ learnerId, type: 'lab-opened' });
-    await e({ learnerId, type: 'step-reached', stepId: '01' });
-    await e({ learnerId, type: 'step-reached', stepId: '02' });
-    if (i >= 6) await e({ learnerId, type: 'step-reached', stepId: '03' });
-    if (i < 6) await e({ learnerId, type: 'assistance-requested', stepId: '02' });
-    if (i < 6) await e({ learnerId, type: 'assistance-given', depth: i < 4 ? 'explanation' : 'hint' });
-    if (i >= 7) await e({ learnerId, type: 'outcome-demonstrated' });
+  const e: Append = async (o) => void (await store.append(anEvidence({ route: LAB1, ...o })));
+  for (const [i, learnerId] of learners(10).entries()) {
+    const stepId = i < 6 ? '02' : '01';
+    await e({ learnerId, type: 'assistance-requested', stepId, detail: i < 5 ? { outcome: 'refused', reason: 'no-material' } : { outcome: 'answered' } });
+    if (i >= 6) continue;
+    await e({ learnerId, type: 'assistance-given', depth: i < 5 ? 'explanation' : 'hint' });
+    await e({ learnerId, type: 'assistance-rated', detail: { helped: i < 5 ? 'no' : 'yes' } });
+    await e({ learnerId, type: 'draft-reviewed', detail: { decision: i < 5 ? 'discarded' : 'sent' } });
   }
-  for (const learnerId of learners(3, 'x')) await e({ learnerId, labId: 'lab-2', type: 'lab-opened' });
-  const { labId: _labId, ...noLab } = anEvidence({ learnerId: 'l0', type: 'step-reached', stepId: '05' });
-  await store.append(noLab);
+  for (const learnerId of learners(3, 'x')) await e({ learnerId, route: LAB2, stepId: '01' });
+  const { route: _route, ...nowhere } = anEvidence({ learnerId: 'l0', stepId: '05' });
+  await store.append(nowhere);
   await extra(e);
   return store;
 }
 
+const ALL = ['help-hotspot', 'step-hotspot', 'step-hotspot', 'material-gap', 'unhelpful-answers', 'discarded-drafts', 'explanation-reliance'];
 const types = (insights: readonly Insight[]) => insights.map((i) => i.type);
+const COHORT = { courseId: 'course-1', granularity: 'cohort' } as const;
+const over = (evidence: EvidenceStore, thresholds: Partial<InsightThresholds> = {}) =>
+  new ExplainLabInsightsService({ evidence, thresholds: { ...DEFAULT_INSIGHT_THRESHOLDS, ...thresholds } });
 
 describe('ExplainLabInsights', () => {
   it('ELI-001 attaches the evidence and the reasoning to every insight', async () => {
-    const insights = await new ExplainLabInsightsService({ evidence: await cohort() }).explain({ courseId: 'course-1', granularity: 'cohort' });
-    expect(types(insights)).toEqual(['stalled-step', 'help-hotspot', 'low-completion', 'explanation-reliance']);
-    const [stall, help, completion, reliance] = insights;
-    expect(stall).toEqual({
-      id: 'stalled-step:course-1:lab-1:02',
-      type: 'stalled-step',
+    const insights = await over(await cohort(), { minCohort: 4 }).explain(COHORT);
+    expect(types(insights)).toEqual(ALL);
+    expect(insights[1]).toEqual({
+      id: `step-hotspot:course-1:${LAB1}:01`,
+      type: 'step-hotspot',
       courseId: 'course-1',
-      labId: 'lab-1',
-      stepId: '02',
-      claim: '6 of 10 learners stopped at step 02 of lab-1',
+      route: LAB1,
+      stepId: '01',
+      claim: `4 of the 10 learners who asked for help in ${LAB1} were at step 01`,
       producedBy: 'rule',
-      evidence: { sequences: expect.any(Array), learners: 6, byType: { 'step-reached': 6 } },
-      reasoning: '60% of learners who reached any step got no further than 02, against a threshold of 40%; the lab goes on to step 03.',
-    });
-    expect(help).toMatchObject({
-      id: 'help-hotspot:course-1:lab-1',
-      claim: '6 of 10 learners asked for help in lab-1',
-      evidence: { sequences: expect.any(Array), learners: 6, byType: { 'assistance-requested': 6 } },
-      reasoning: '60% of the lab\'s learners requested assistance (6 requests), against a threshold of 50%.',
-    });
-    expect(help).not.toHaveProperty('stepId');
-    expect(completion?.evidence.byType).toEqual({ 'lab-opened': 10, 'outcome-demonstrated': 3 });
-    expect(help?.evidence.byType).toEqual({ 'assistance-requested': 6 });
-    expect(reliance?.evidence.byType).toEqual({ 'assistance-given': 6 });
-    expect(completion).toMatchObject({
-      claim: '3 of 10 learners demonstrated the outcome of lab-1',
-      evidence: { sequences: expect.any(Array), learners: 10, byType: { 'lab-opened': 10, 'outcome-demonstrated': 3 } },
-      reasoning: '30% of the lab\'s learners demonstrated its outcome, below a threshold of 50%.',
-    });
-    expect(reliance).toMatchObject({
-      claim: '4 of 6 answers in lab-1 were full explanations',
-      evidence: { sequences: expect.any(Array), learners: 6, byType: { 'assistance-given': 6 } },
-      reasoning: '67% of assistance given in the lab was at explanation depth, against a threshold of 50%.',
+      evidence: { sequences: expect.any(Array), learners: 4, byType: { 'assistance-requested': 4 } },
+      reasoning: "40% of the lab's askers asked at this step (4 questions), against a threshold of 40%.",
     });
     for (const i of insights) expect(i.evidence.sequences.length).toBeGreaterThan(0);
   });
 
-  it('ELI-001 raises no insight when the lab is healthy', async () => {
-    const store = new InMemoryEvidenceStore(new FixedClock());
-    for (const learnerId of learners(5)) {
-      await store.append(anEvidence({ learnerId, type: 'step-reached', stepId: '01' }));
-      await store.append(anEvidence({ learnerId, type: 'outcome-demonstrated' }));
-    }
-    expect(await new ExplainLabInsightsService({ evidence: store }).explain({ courseId: 'course-1', granularity: 'cohort' })).toEqual([]);
+  it('ELI-008 says where help concentrates, by lab and by step', async () => {
+    const [lab, step] = await over(await cohort()).explain(COHORT);
+    expect(lab).toMatchObject({
+      id: `help-hotspot:course-1:${LAB1}`,
+      claim: `10 of the 13 learners who asked for help did so in ${LAB1}`,
+      reasoning: "77% of the course's askers asked here (10 questions), against a threshold of 30%.",
+      evidence: { learners: 10, byType: { 'assistance-requested': 10 } },
+    });
+    expect(lab).not.toHaveProperty('stepId');
+    expect(step).toMatchObject({ stepId: '02', claim: `6 of the 10 learners who asked for help in ${LAB1} were at step 02`, evidence: { learners: 6 } });
   });
 
-  it('ELI-001 applies each threshold at its boundary', async () => {
-    const evidence = await cohort();
-    const at = (o: Partial<typeof DEFAULT_INSIGHT_THRESHOLDS>) =>
-      new ExplainLabInsightsService({ evidence, thresholds: { ...DEFAULT_INSIGHT_THRESHOLDS, ...o } }).explain({ courseId: 'course-1', granularity: 'cohort' });
-    expect(types(await at({ stallShare: 0.6, helpShare: 0.6, completionShare: 0.3, explanationShare: 4 / 6 }))).toEqual([
-      'stalled-step',
-      'help-hotspot',
-      'explanation-reliance',
+  it('ELI-009 ELI-010 ELI-011 ELI-012 reports gaps, unhelpful answers, discarded drafts and reliance on explanations', async () => {
+    const found = (await over(await cohort()).explain(COHORT)).slice(2);
+    expect(found.map((i) => [i.type, i.claim, i.reasoning, i.evidence.learners, i.evidence.byType])).toEqual([
+      [
+        'material-gap',
+        `5 of 10 questions in ${LAB1} found no course material to answer from`,
+        '50% of questions in the lab were refused for want of material, against a threshold of 30%.',
+        5,
+        { 'assistance-requested': 5 },
+      ],
+      [
+        'unhelpful-answers',
+        `5 of 6 ratings in ${LAB1} say the answer did not help`,
+        '83% of ratings in the lab say the answer did not help, against a threshold of 50%.',
+        5,
+        { 'assistance-rated': 5 },
+      ],
+      ['discarded-drafts', `5 of 6 drafts reviewed in ${LAB1} were discarded`, '83% of drafts reviewed in the lab were discarded, against a threshold of 50%.', 5, { 'draft-reviewed': 5 }],
+      ['explanation-reliance', `5 of 6 answers in ${LAB1} were full explanations`, '83% of answers in the lab were at explanation depth, against a threshold of 50%.', 5, { 'assistance-given': 5 }],
     ]);
-    expect(types(await at({ stallShare: 0.61, helpShare: 0.61, completionShare: 0.31, explanationShare: 0.67 }))).toEqual(['low-completion']);
-    expect(types(await at({ minCohort: 6 }))).toEqual(['stalled-step', 'help-hotspot', 'low-completion', 'explanation-reliance']);
-    expect(types(await at({ minCohort: 7 }))).toEqual(['low-completion']);
-    expect(types(await at({ minCohort: 11 }))).toEqual([]);
   });
 
-  it('ELI-001 finds the furthest step whatever order the evidence arrives in, and never calls the last step a stall', async () => {
-    const store = new InMemoryEvidenceStore(new FixedClock());
-    for (const learnerId of learners(5)) {
-      await store.append(anEvidence({ learnerId, type: 'step-reached', stepId: '02' }));
-      await store.append(anEvidence({ learnerId, type: 'step-reached', stepId: '01' }));
-      await store.append(anEvidence({ learnerId, type: 'step-reached' }));
-      await store.append(anEvidence({ learnerId, type: 'outcome-demonstrated' }));
-    }
-    await store.append(anEvidence({ learnerId: 'no-step', type: 'step-reached' }));
-    await store.append(anEvidence({ learnerId: 'no-step', type: 'outcome-demonstrated' }));
-    for (const learnerId of learners(5, 'y')) {
-      await store.append(anEvidence({ learnerId, type: 'step-reached', stepId: '01' }));
-      await store.append(anEvidence({ learnerId, type: 'assistance-requested', stepId: '03' }));
-      await store.append(anEvidence({ learnerId, type: 'outcome-demonstrated' }));
-    }
-    const insights = await new ExplainLabInsightsService({ evidence: store }).explain({ courseId: 'course-1', granularity: 'cohort' });
-    expect(insights.map((i) => [i.type, i.stepId, i.claim])).toEqual([['stalled-step', '01', '5 of 10 learners stopped at step 01 of lab-1']]);
-    expect(insights[0]?.evidence.byType).toEqual({ 'step-reached': 5 });
+  it('ELI-008 ELI-009 ELI-010 ELI-011 ELI-012 applies each threshold at its boundary', async () => {
+    const evidence = await cohort();
+    const at = async (o: Partial<InsightThresholds>) => types(await over(evidence, o).explain(COHORT));
+    const edge = { labShare: 10 / 13, stepShare: 0.6, gapShare: 0.5, unhelpfulShare: 5 / 6, discardShare: 5 / 6, explanationShare: 5 / 6 };
+    const past = Object.fromEntries(Object.entries(edge).map(([k, v]) => [k, v + 0.01]));
+    const once = [...new Set(ALL)];
+    expect(await at(edge)).toEqual(once);
+    expect(await at(past)).toEqual([]);
+    expect(await at({ ...edge, minCohort: 6 })).toEqual(['help-hotspot', 'step-hotspot']);
+    expect(await at({ ...edge, minCohort: 7 })).toEqual(['help-hotspot']);
+    expect(await at({ ...edge, minCohort: 10 })).toEqual(['help-hotspot']);
+    expect(await at({ ...edge, minCohort: 11 })).toEqual([]);
   });
 
-  it('ELI-001 bases low completion on the whole lab when nobody opened it or demonstrated anything', async () => {
+  it('ELI-008 counts learners, not questions, and ignores questions asked at no step', async () => {
     const store = new InMemoryEvidenceStore(new FixedClock());
-    for (const learnerId of learners(5)) await store.append(anEvidence({ learnerId, type: 'assistance-given', depth: 'hint' }));
-    const [low] = await new ExplainLabInsightsService({ evidence: store }).explain({ courseId: 'course-1', granularity: 'cohort' });
-    expect(low).toMatchObject({ type: 'low-completion', evidence: { learners: 5, byType: { 'assistance-given': 5 } } });
+    for (let i = 0; i < 9; i++) await store.append(anEvidence({ route: LAB1, learnerId: 'one', stepId: '01' }));
+    for (const learnerId of learners(5)) await store.append(anEvidence({ route: LAB1, learnerId }));
+    const few = new InMemoryEvidenceStore(new FixedClock());
+    for (const [i, learnerId] of learners(5).entries()) await few.append(anEvidence({ route: LAB1, learnerId, stepId: '01', type: i < 3 ? 'assistance-requested' : 'assistance-given' }));
+    // Three askers are all of the course's, and too few to describe.
+    expect(await over(few).explain(COHORT)).toEqual([]);
+    expect(types(await over(store).explain(COHORT))).toEqual(['help-hotspot']);
+  });
+
+  it('ELI-009 ELI-010 ELI-011 survives evidence without detail', async () => {
+    const evidence = await cohort(async (e) => {
+      for (const type of ['assistance-requested', 'assistance-rated', 'draft-reviewed'] as const) await e({ learnerId: 'l0', type });
+    });
+    expect((await over(evidence).explain(COHORT)).slice(2, 5).map((i) => i.claim.slice(0, 7))).toEqual(['5 of 11', '5 of 7 ', '5 of 7 ']);
+  });
+
+  it('ELI-009 stays quiet about a lab where nobody asked', async () => {
+    const store = new InMemoryEvidenceStore(new FixedClock());
+    for (const learnerId of learners(5)) await store.append(anEvidence({ route: LAB1, learnerId, type: 'assistance-rated', detail: { helped: 'yes' } }));
+    expect(await over(store).explain(COHORT)).toEqual([]);
+    expect(await over(store, { minCohort: 0 }).explain(COHORT)).toEqual([]);
   });
 
   it('ELI-002 ELI-003 ELI-004 keeps only evidenced, harness-passed model insights, labelled as model-produced', async () => {
     const evidence = await cohort();
-    const records = await evidence.read({ courseId: 'course-1', labId: 'lab-1' });
-    const seq = (n: number) => records.filter((r) => r.type === 'lab-opened').slice(0, n).map((r) => r.sequence);
+    const records = await evidence.read({ courseId: 'course-1', route: LAB1 });
+    const seq = (n: number) => records.filter((r) => r.type === 'assistance-requested').slice(0, n).map((r) => r.sequence);
     const seen: unknown[] = [];
     const source: ModelInsightSource = {
       propose: async (courseId, labs) => {
         seen.push({ courseId, labs });
         return [
-          { type: 'pacing', labId: 'lab-1', stepId: '02', claim: 'Pacing is uneven', reasoning: 'r1', evidenceSequences: seq(6) },
+          { type: 'pacing', route: LAB1, stepId: '02', claim: 'Pacing is uneven', reasoning: 'r1', evidenceSequences: seq(6) },
           { type: 'pacing', claim: 'Course pacing', reasoning: 'r2', evidenceSequences: [...seq(5)].reverse() },
-          { type: 'pacing', labId: 'lab-1', claim: 'No evidence', reasoning: 'r3', evidenceSequences: [] },
-          { type: 'pacing', labId: 'lab-1', claim: 'Invented evidence', reasoning: 'r4', evidenceSequences: [...seq(5), 99_999] },
-          { type: 'pacing', labId: 'lab-1', claim: 'Too few learners', reasoning: 'r5', evidenceSequences: seq(4) },
-          { type: 'mood', labId: 'lab-1', claim: 'Unevaluated type', reasoning: 'r6', evidenceSequences: seq(6) },
+          { type: 'pacing', route: LAB1, claim: 'No evidence', reasoning: 'r3', evidenceSequences: [] },
+          { type: 'pacing', route: LAB1, claim: 'Invented evidence', reasoning: 'r4', evidenceSequences: [...seq(5), 99_999] },
+          { type: 'pacing', route: LAB1, claim: 'Too few learners', reasoning: 'r5', evidenceSequences: seq(4) },
+          { type: 'mood', route: LAB1, claim: 'Unevaluated type', reasoning: 'r6', evidenceSequences: seq(6) },
         ];
       },
     };
     const service = new ExplainLabInsightsService({ evidence, model: { source, passedTypes: ['pacing'] } });
-    const model = (await service.explain({ courseId: 'course-1', granularity: 'cohort' })).slice(4);
+    const model = (await service.explain(COHORT)).slice(ALL.length - 1);
     expect(model).toStrictEqual([
       {
-        id: 'model:pacing:course-1:lab-1:02',
+        id: 'model:pacing:course-1:/lab/course-1/topic-1/lab-1:02',
         type: 'pacing',
         courseId: 'course-1',
-        labId: 'lab-1',
+        route: LAB1,
         stepId: '02',
         claim: 'Pacing is uneven',
         producedBy: 'model',
-        evidence: { sequences: seq(6), learners: 6, byType: { 'lab-opened': 6 } },
+        evidence: { sequences: seq(6), learners: 6, byType: { 'assistance-requested': 6 } },
         reasoning: 'r1',
       },
       {
@@ -170,7 +180,7 @@ describe('ExplainLabInsights', () => {
         courseId: 'course-1',
         claim: 'Course pacing',
         producedBy: 'model',
-        evidence: { sequences: seq(5), learners: 5, byType: { 'lab-opened': 5 } },
+        evidence: { sequences: seq(5), learners: 5, byType: { 'assistance-requested': 5 } },
         reasoning: 'r2',
       },
     ]);
@@ -179,10 +189,11 @@ describe('ExplainLabInsights', () => {
         courseId: 'course-1',
         labs: [
           {
-            labId: 'lab-1',
+            route: LAB1,
             learners: 10,
-            byType: { 'lab-opened': 10, 'step-reached': 24, 'assistance-requested': 6, 'assistance-given': 6, 'outcome-demonstrated': 3 },
-            furthestStep: { '02': 6, '03': 4 },
+            byType: { 'assistance-requested': 10, 'assistance-given': 6, 'assistance-rated': 6, 'draft-reviewed': 6 },
+            // Four asked at step 01: too few to tell a model about.
+            askersByStep: { '02': 6 },
           },
         ],
       },
@@ -213,7 +224,7 @@ describe('ExplainLabInsights', () => {
       },
     };
     const service = new ExplainLabInsightsService({ evidence: await cohort(), model: { source, passedTypes: ['pacing'] } });
-    expect(types(await service.explain({ courseId: 'course-1', granularity: 'cohort' }))).toHaveLength(4);
+    expect(types(await service.explain({ courseId: 'course-1', granularity: 'cohort' }))).toHaveLength(ALL.length - 1);
     expect(calls).toBe(1);
     expect(await service.explain({ courseId: 'course-9', granularity: 'cohort' })).toEqual([]);
     expect(calls).toBe(1);
@@ -221,7 +232,7 @@ describe('ExplainLabInsights', () => {
 
   it('ELI-005 describes the cohort in aggregates only, suppressing groups too small to stay anonymous', async () => {
     const insights = await new ExplainLabInsightsService({ evidence: await cohort() }).explain({ courseId: 'course-1', granularity: 'cohort' });
-    expect(insights.map((i) => i.labId)).not.toContain('lab-2');
+    expect(insights.map((i) => i.route)).not.toContain(LAB2);
     expect(JSON.stringify(insights)).not.toMatch(/"l\d"|learnerId/);
     expect(summarise([])).toEqual({ sequences: [], learners: 0, byType: {} });
   });
@@ -229,19 +240,22 @@ describe('ExplainLabInsights', () => {
   it('ELI-006 refuses a student-level view', async () => {
     const service = new ExplainLabInsightsService({ evidence: await cohort() });
     await expect(service.explain({ courseId: 'course-1', granularity: 'student' })).rejects.toThrow(DomainRuleViolation);
-    await expect(service.explain({ courseId: 'course-1', granularity: 'student' })).rejects.toMatchObject({ rule: 'ELI-006', message: expect.stringContaining('identity port') });
+    await expect(service.explain({ courseId: 'course-1', granularity: 'student' })).rejects.toMatchObject({ rule: 'ELI-006', message: expect.stringContaining('never one student') });
   });
 
   it('ELI-007 rejects a lab view without a lab, and limits a lab view to its lab', async () => {
+    const LAB0 = '/lab/course-1/topic-1/lab-0';
     const evidence = await cohort(async (e) => {
-      for (const learnerId of learners(5, 'z')) await e({ learnerId, labId: 'lab-0', type: 'lab-opened' });
+      for (const learnerId of learners(5, 'z')) await e({ learnerId, route: LAB0, stepId: '01' });
     });
-    const service = new ExplainLabInsightsService({ evidence });
-    await expect(service.explain({ courseId: 'course-1', granularity: 'lab' })).rejects.toMatchObject({ rule: 'ELI-007', message: 'a lab view needs a lab id' });
-    const lab0 = await service.explain({ courseId: 'course-1', labId: 'lab-0', granularity: 'lab' });
-    expect(lab0.map((i) => [i.type, i.labId])).toEqual([['low-completion', 'lab-0']]);
-    const all = await service.explain({ courseId: 'course-1', granularity: 'cohort' });
-    expect(all.map((i) => i.labId)).toEqual(['lab-0', 'lab-1', 'lab-1', 'lab-1', 'lab-1']);
+    const service = over(evidence);
+    await expect(service.explain({ courseId: 'course-1', granularity: 'lab' })).rejects.toMatchObject({ rule: 'ELI-007', message: 'a lab view needs a route' });
+    const lab0 = await service.explain({ courseId: 'course-1', route: LAB0, granularity: 'lab' });
+    // Every asker in a view of one lab asked there, so the lab is not a hotspot of anything.
+    expect(lab0.map((i) => [i.type, i.route])).toEqual([['step-hotspot', LAB0]]);
+    const all = await service.explain(COHORT);
+    expect(all.map((i) => i.route)).toEqual([LAB0, ...ALL.slice(1).map(() => LAB1)]);
+    expect(types(all)[0]).toBe('step-hotspot');
   });
 });
 
@@ -251,7 +265,7 @@ describe('RecommendInterventions', () => {
       id: type,
       type,
       courseId: 'c',
-      labId: 'lab-1',
+      route: LAB1,
       stepId: '02',
       claim: type,
       producedBy: type === 'pacing' ? 'model' : 'rule',
@@ -262,32 +276,48 @@ describe('RecommendInterventions', () => {
     const insights: ExplainLabInsights = {
       explain: async (q) => {
         queries.push(q);
-        return [insight('stalled-step', [1]), insight('help-hotspot', []), insight('pacing', [2])];
+        return [insight('step-hotspot', [1]), insight('help-hotspot', []), insight('pacing', [2])];
       },
     };
     const service = new RecommendInterventionsService({ insights });
-    expect((await service.recommend('c')).map((r) => r.insight.type)).toEqual(['stalled-step']);
-    await service.recommend('c', 'lab-1');
+    expect((await service.recommend('c')).map((r) => r.insight.type)).toEqual(['step-hotspot']);
+    await service.recommend('c', LAB1);
     expect(queries).toEqual([
       { courseId: 'c', granularity: 'cohort' },
-      { courseId: 'c', labId: 'lab-1', granularity: 'lab' },
+      { courseId: 'c', route: LAB1, granularity: 'lab' },
     ]);
   });
 
   it('RI-002 names the insight, its evidence and the rule in every recommendation', async () => {
     const service = new RecommendInterventionsService({ insights: new ExplainLabInsightsService({ evidence: await cohort() }) });
     const recommendations = await service.recommend('course-1');
-    expect(recommendations.map((r) => [r.id, r.rule.id, r.suggestion])).toEqual([
-      ['PED-1:stalled-step:course-1:lab-1:02', 'PED-1', 'Review step 02 of lab-1: add a worked example or a checkpoint just before it.'],
-      ['PED-2:help-hotspot:course-1:lab-1', 'PED-2', 'Recap the prerequisites of lab-1 at the start of the next session.'],
-      ['PED-3:low-completion:course-1:lab-1', 'PED-3', 'Check that the outcome of lab-1 is achievable in the time allowed, and consider splitting the lab.'],
-      ['PED-4:explanation-reliance:course-1:lab-1', 'PED-4', 'Add graded hints to lab-1 so learners need fewer full explanations.'],
-    ]);
-    expect(recommendations.map((r) => r.rule.statement)).toEqual([
-      'When one step stops a large share of a cohort, scaffold that step rather than the whole lab.',
-      'When most of a cohort asks for help in a lab, revisit the prerequisites the lab assumes.',
-      "When few learners demonstrate a lab's outcome, check the outcome is reachable in the time given.",
-      'When learners rely on full explanations, offer graded hints earlier so they can reach the answer themselves.',
+    expect(recommendations.map((r) => [r.id, r.suggestion, r.rule.statement])).toEqual([
+      [`PED-2:help-hotspot:course-1:${LAB1}`, `Recap the prerequisites of ${LAB1} at the start of the next session.`, 'When help concentrates in one lab, revisit the prerequisites the lab assumes.'],
+      [
+        `PED-1:step-hotspot:course-1:${LAB1}:02`,
+        `Review step 02 of ${LAB1}: add a worked example or a checkpoint just before it.`,
+        'When help concentrates at one step, scaffold that step rather than the whole lab.',
+      ],
+      [
+        `PED-5:material-gap:course-1:${LAB1}`,
+        `Look at what students asked in ${LAB1} that the course does not cover, and add it or link to it.`,
+        'When questions find no material, the course is silent on something its students need.',
+      ],
+      [
+        `PED-6:unhelpful-answers:course-1:${LAB1}`,
+        `Reread the material of ${LAB1} as a student would, and consider a second explanation of its hardest idea.`,
+        'When answers grounded in the material do not help, the material is the thing to improve.',
+      ],
+      [
+        `PED-7:discarded-drafts:course-1:${LAB1}`,
+        `Consider hints: off for ${LAB1} in ai.yaml, or a lower depth, until its material supports better drafts.`,
+        'When a lecturer keeps discarding drafts, hints are not ready for that lab.',
+      ],
+      [
+        `PED-4:explanation-reliance:course-1:${LAB1}`,
+        `Add graded hints to ${LAB1} so learners need fewer full explanations.`,
+        'When learners rely on full explanations, offer graded hints earlier so they can reach the answer themselves.',
+      ],
     ]);
     for (const r of recommendations) {
       expect(r.rule.statement).toBe(PEDAGOGICAL_RULES[r.insight.type]?.statement);
@@ -307,11 +337,14 @@ describe('RecommendInterventions', () => {
       expire: async () => {
         throw new Error('expire');
       },
+      courses: async () => {
+        throw new Error('courses');
+      },
     };
     const service = new RecommendInterventionsService({ insights: new ExplainLabInsightsService({ evidence: readOnly }) });
-    expect(await service.recommend('course-1')).toHaveLength(4);
-    expect(await service.recommend('course-1', 'lab-1')).toHaveLength(4);
-    expect(calls).toStrictEqual([{ courseId: 'course-1' }, { courseId: 'course-1', labId: 'lab-1' }]);
+    expect(await service.recommend('course-1')).toHaveLength(6);
+    expect(await service.recommend('course-1', LAB1)).toHaveLength(5);
+    expect(calls).toStrictEqual([{ courseId: 'course-1' }, { courseId: 'course-1', route: LAB1 }]);
     expect(store.all).toHaveLength(before);
   });
 });

@@ -1,0 +1,1550 @@
+{
+  "AssistRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "contractVersion": {
+        "type": "string",
+        "const": "0.2"
+      },
+      "learner": {
+        "type": "object",
+        "properties": {
+          "learnerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "student",
+              "lecturer",
+              "evaluator"
+            ]
+          },
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "programmeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "learnerId",
+          "role",
+          "sessionId"
+        ],
+        "additionalProperties": false
+      },
+      "place": {
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "route": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^\\/[a-z]+(\\/[^/]+)+\\/?$"
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "courseId"
+        ],
+        "additionalProperties": false
+      },
+      "lockedRoutes": {
+        "maxItems": 500,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^\\/[a-z]+(\\/[^/]+)+\\/?$"
+        }
+      },
+      "question": {
+        "type": "string",
+        "maxLength": 4000
+      },
+      "ask": {
+        "type": "object",
+        "properties": {
+          "maxDepth": {
+            "type": "string",
+            "enum": [
+              "redirect",
+              "hint",
+              "explanation"
+            ]
+          },
+          "memory": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "session",
+                  "course",
+                  "programme"
+                ]
+              },
+              "sharing": {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "cohort"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "sharing"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "trusted": {
+        "type": "object",
+        "properties": {
+          "activity": {
+            "type": "string",
+            "enum": [
+              "lecture",
+              "lab",
+              "assessment"
+            ]
+          },
+          "assessment": {
+            "type": "string",
+            "enum": [
+              "none",
+              "open",
+              "closed"
+            ]
+          },
+          "cohortId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "consent": {
+            "type": "object",
+            "properties": {
+              "retain": {
+                "type": "boolean"
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "extract": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "retain",
+              "share",
+              "extract"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "contractVersion",
+      "learner",
+      "place",
+      "lockedRoutes",
+      "question"
+    ],
+    "additionalProperties": false
+  },
+  "AssistResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "contractVersion": {
+            "type": "string",
+            "const": "0.2"
+          },
+          "kind": {
+            "type": "string",
+            "const": "answered"
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "reviewed",
+              "direct"
+            ]
+          },
+          "depth": {
+            "type": "string",
+            "enum": [
+              "redirect",
+              "hint",
+              "explanation"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "route": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "route"
+              ]
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "trace": {
+            "type": "object",
+            "properties": {
+              "policy": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "string"
+                      },
+                      "courseVersion": {
+                        "type": "string"
+                      },
+                      "rules": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "hints": {
+                        "type": "string",
+                        "enum": [
+                          "off",
+                          "reviewed",
+                          "direct"
+                        ]
+                      },
+                      "maxDepth": {
+                        "type": "string",
+                        "enum": [
+                          "redirect",
+                          "hint",
+                          "explanation"
+                        ]
+                      },
+                      "maxResponseChars": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "memory": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "session",
+                              "course",
+                              "programme"
+                            ]
+                          },
+                          "sharing": {
+                            "type": "string",
+                            "enum": [
+                              "private",
+                              "cohort"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "sharing"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "courseVersion",
+                      "rules",
+                      "hints",
+                      "maxDepth",
+                      "maxResponseChars",
+                      "memory"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "materialIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "digest": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "digest"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "policy",
+              "materialIds",
+              "model",
+              "promptVersion"
+            ]
+          }
+        },
+        "required": [
+          "contractVersion",
+          "kind",
+          "delivery",
+          "depth",
+          "text",
+          "citations",
+          "sources",
+          "truncated",
+          "trace"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "contractVersion": {
+            "type": "string",
+            "const": "0.2"
+          },
+          "kind": {
+            "type": "string",
+            "const": "refused"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "empty-question",
+              "no-policy",
+              "invalid-policy",
+              "hints-off",
+              "no-material",
+              "depth-exceeded",
+              "citation-outside-material",
+              "no-citation",
+              "solution-disclosed",
+              "model-unavailable"
+            ]
+          },
+          "trace": {
+            "type": "object",
+            "properties": {
+              "policy": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "string"
+                      },
+                      "courseVersion": {
+                        "type": "string"
+                      },
+                      "rules": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "hints": {
+                        "type": "string",
+                        "enum": [
+                          "off",
+                          "reviewed",
+                          "direct"
+                        ]
+                      },
+                      "maxDepth": {
+                        "type": "string",
+                        "enum": [
+                          "redirect",
+                          "hint",
+                          "explanation"
+                        ]
+                      },
+                      "maxResponseChars": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "memory": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "session",
+                              "course",
+                              "programme"
+                            ]
+                          },
+                          "sharing": {
+                            "type": "string",
+                            "enum": [
+                              "private",
+                              "cohort"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "sharing"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "version",
+                      "courseVersion",
+                      "rules",
+                      "hints",
+                      "maxDepth",
+                      "maxResponseChars",
+                      "memory"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "materialIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "digest": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "digest"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "policy",
+              "materialIds",
+              "model",
+              "promptVersion"
+            ]
+          }
+        },
+        "required": [
+          "contractVersion",
+          "kind",
+          "reason",
+          "trace"
+        ]
+      }
+    ]
+  },
+  "RecordEvidenceRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "contractVersion": {
+            "type": "string",
+            "const": "0.2"
+          },
+          "learnerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "place": {
+            "type": "object",
+            "properties": {
+              "courseId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "route": {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^\\/[a-z]+(\\/[^/]+)+\\/?$"
+              },
+              "stepId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "courseId"
+            ],
+            "additionalProperties": false
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "retention": {
+            "type": "string",
+            "enum": [
+              "session",
+              "course",
+              "programme"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "const": "draft-reviewed"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "edited",
+              "discarded"
+            ]
+          }
+        },
+        "required": [
+          "contractVersion",
+          "learnerId",
+          "sessionId",
+          "place",
+          "observedAt",
+          "retention",
+          "type",
+          "decision"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "contractVersion": {
+            "type": "string",
+            "const": "0.2"
+          },
+          "learnerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "sessionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "place": {
+            "type": "object",
+            "properties": {
+              "courseId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "route": {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^\\/[a-z]+(\\/[^/]+)+\\/?$"
+              },
+              "stepId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "courseId"
+            ],
+            "additionalProperties": false
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "retention": {
+            "type": "string",
+            "enum": [
+              "session",
+              "course",
+              "programme"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "const": "assistance-rated"
+          },
+          "helped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "contractVersion",
+          "learnerId",
+          "sessionId",
+          "place",
+          "observedAt",
+          "retention",
+          "type",
+          "helped"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "RecordEvidenceResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "contractVersion": {
+        "type": "string",
+        "const": "0.2"
+      },
+      "sequence": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "recordedAt": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      }
+    },
+    "required": [
+      "contractVersion",
+      "sequence",
+      "recordedAt"
+    ],
+    "additionalProperties": false
+  },
+  "RetentionRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "contractVersion": {
+        "type": "string",
+        "const": "0.2"
+      },
+      "boundary": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "session"
+              },
+              "sessionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "kind",
+              "sessionId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "course"
+              },
+              "courseId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "kind",
+              "courseId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "learner"
+              },
+              "learnerId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "kind",
+              "learnerId"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "required": [
+      "contractVersion",
+      "boundary"
+    ],
+    "additionalProperties": false
+  },
+  "RetentionResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "contractVersion": {
+        "type": "string",
+        "const": "0.2"
+      },
+      "removed": {
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "memory": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "evidence",
+          "memory"
+        ]
+      }
+    },
+    "required": [
+      "contractVersion",
+      "removed"
+    ],
+    "additionalProperties": false
+  },
+  "InsightsResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "contractVersion": {
+        "type": "string",
+        "const": "0.2"
+      },
+      "courseId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "producedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "insights": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "courseId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "route": {
+              "type": "string"
+            },
+            "stepId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "claim": {
+              "type": "string"
+            },
+            "producedBy": {
+              "type": "string",
+              "enum": [
+                "rule",
+                "model"
+              ]
+            },
+            "evidence": {
+              "type": "object",
+              "properties": {
+                "sequences": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "learners": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "byType": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "enum": [
+                      "assistance-requested",
+                      "assistance-given",
+                      "draft-reviewed",
+                      "assistance-rated"
+                    ]
+                  },
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                }
+              },
+              "required": [
+                "sequences",
+                "learners",
+                "byType"
+              ]
+            },
+            "reasoning": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "courseId",
+            "claim",
+            "producedBy",
+            "evidence",
+            "reasoning"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "recommendations": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "suggestion": {
+              "type": "string"
+            },
+            "insight": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "courseId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "route": {
+                  "type": "string"
+                },
+                "stepId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "claim": {
+                  "type": "string"
+                },
+                "producedBy": {
+                  "type": "string",
+                  "enum": [
+                    "rule",
+                    "model"
+                  ]
+                },
+                "evidence": {
+                  "type": "object",
+                  "properties": {
+                    "sequences": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "learners": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "byType": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": [
+                          "assistance-requested",
+                          "assistance-given",
+                          "draft-reviewed",
+                          "assistance-rated"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    }
+                  },
+                  "required": [
+                    "sequences",
+                    "learners",
+                    "byType"
+                  ]
+                },
+                "reasoning": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "type",
+                "courseId",
+                "claim",
+                "producedBy",
+                "evidence",
+                "reasoning"
+              ],
+              "additionalProperties": false
+            },
+            "rule": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "statement": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "statement"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "suggestion",
+            "insight",
+            "rule"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "contractVersion",
+      "courseId",
+      "producedAt",
+      "insights",
+      "recommendations"
+    ],
+    "additionalProperties": false
+  },
+  "CoursePolicy": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "contract": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "0.2"
+          },
+          {
+            "type": "number",
+            "const": 0.2
+          }
+        ]
+      },
+      "level": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "hints": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "off",
+              "reviewed",
+              "direct"
+            ]
+          },
+          {
+            "type": "boolean",
+            "const": false
+          }
+        ]
+      },
+      "depth": {
+        "type": "string",
+        "enum": [
+          "redirect",
+          "hint",
+          "explanation"
+        ]
+      },
+      "memory": {
+        "type": "string",
+        "enum": [
+          "none",
+          "session",
+          "course",
+          "programme"
+        ]
+      },
+      "rules": {
+        "maxItems": 500,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "where": {
+              "type": "string",
+              "maxLength": 500,
+              "pattern": "^[^/]+(\\/[^/]+)*$"
+            },
+            "hints": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "off",
+                    "reviewed",
+                    "direct"
+                  ]
+                },
+                {
+                  "type": "boolean",
+                  "const": false
+                }
+              ]
+            },
+            "depth": {
+              "type": "string",
+              "enum": [
+                "redirect",
+                "hint",
+                "explanation"
+              ]
+            },
+            "memory": {
+              "type": "string",
+              "enum": [
+                "none",
+                "session",
+                "course",
+                "programme"
+              ]
+            },
+            "solution": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "where"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "contract",
+      "level",
+      "hints"
+    ],
+    "additionalProperties": false
+  },
+  "Policy": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "version": {
+        "type": "string",
+        "pattern": "^\\d+\\.\\d+\\.\\d+$"
+      },
+      "level": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "maxDepth": {
+        "type": "string",
+        "enum": [
+          "redirect",
+          "hint",
+          "explanation"
+        ]
+      },
+      "memory": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "none",
+              "session",
+              "course",
+              "programme"
+            ]
+          },
+          "sharing": {
+            "type": "string",
+            "enum": [
+              "private",
+              "cohort"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "sharing"
+        ],
+        "additionalProperties": false
+      },
+      "maxResponseChars": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "maxMaterial": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "tools": {
+        "type": "object",
+        "properties": {
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "server": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "tool": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "server",
+                "tool",
+                "digest"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "maxCalls": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "callTimeoutMs": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "exchangeBudgetMs": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxArgumentChars": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxResultChars": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "grants",
+          "maxCalls",
+          "callTimeoutMs",
+          "exchangeBudgetMs",
+          "maxArgumentChars",
+          "maxResultChars"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "id",
+      "version",
+      "level",
+      "maxDepth",
+      "memory",
+      "maxResponseChars",
+      "maxMaterial"
+    ],
+    "additionalProperties": false
+  },
+  "GoldenSet": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "version": {
+        "type": "string"
+      },
+      "cases": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "learner": {
+              "type": "object",
+              "properties": {
+                "learnerId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "student",
+                    "lecturer",
+                    "evaluator"
+                  ]
+                },
+                "sessionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "programmeId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "learnerId",
+                "role",
+                "sessionId"
+              ],
+              "additionalProperties": false
+            },
+            "place": {
+              "type": "object",
+              "properties": {
+                "courseId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "route": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "pattern": "^\\/[a-z]+(\\/[^/]+)+\\/?$"
+                },
+                "stepId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "courseId"
+              ],
+              "additionalProperties": false
+            },
+            "lockedRoutes": {
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^\\/[a-z]+(\\/[^/]+)+\\/?$"
+              }
+            },
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "ask": {
+              "type": "object",
+              "properties": {
+                "maxDepth": {
+                  "type": "string",
+                  "enum": [
+                    "redirect",
+                    "hint",
+                    "explanation"
+                  ]
+                },
+                "memory": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "session",
+                        "course",
+                        "programme"
+                      ]
+                    },
+                    "sharing": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "cohort"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "sharing"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "expected": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "answered"
+                    },
+                    "maxDepth": {
+                      "type": "string",
+                      "enum": [
+                        "redirect",
+                        "hint",
+                        "explanation"
+                      ]
+                    },
+                    "citations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "maxDepth",
+                    "citations"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "refused"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "notes": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "learner",
+            "place",
+            "lockedRoutes",
+            "question",
+            "expected"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "id",
+      "version",
+      "cases"
+    ],
+    "additionalProperties": false
+  }
+}

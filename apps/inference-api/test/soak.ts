@@ -22,7 +22,7 @@ import {
   type NewEvidence,
   type RecordedEvidence,
 } from '@tutors-ai/core';
-import { aMaterial, FAKE_MODEL, FixedClock, InMemoryCourseContent, InMemoryInsightStore } from '@tutors-ai/testing';
+import { aCoursePolicy, aMaterial, FAKE_MODEL, FakeIdentity, FixedClock, InMemoryCourseContent, InMemoryCoursePolicies, InMemoryInsightStore } from '@tutors-ai/testing';
 import { createHandler, type Services } from '../src/http.ts';
 
 export interface Sample {
@@ -69,6 +69,9 @@ class SinkEvidence implements EvidenceStore {
   async expire(): Promise<number> {
     return 0;
   }
+  async courses(): Promise<readonly string[]> {
+    return [];
+  }
 }
 
 class ForgetfulMemory implements LearnerMemory {
@@ -96,6 +99,8 @@ class FlakyModel implements LanguageModel {
   }
 }
 
+const PLACE = { courseId: 'c1', route: '/lab/c1/topic-1/lab-1' };
+
 export function soakServices(): Services {
   const clock = new FixedClock();
   const evidence = new SinkEvidence();
@@ -107,9 +112,11 @@ export function soakServices(): Services {
     bulkhead: { maxConcurrent: 4, maxQueued: 64 },
   });
   return {
+    identity: new FakeIdentity({ 'soak-token': { id: 'soak', operations: ['assist', 'evidence'] } }),
     assist: new AssistStudentService({
       policies: new ContractPolicyProvider(),
-      content: new InMemoryCourseContent([aMaterial('m1', { courseId: 'c1', labId: 'lab-1' })]),
+      courses: new InMemoryCoursePolicies({ c1: aCoursePolicy() }),
+      content: new InMemoryCourseContent([aMaterial('m1', { courseId: 'c1', route: PLACE.route })]),
       model,
       memory,
       evidence,
@@ -123,19 +130,22 @@ export function soakServices(): Services {
   };
 }
 
-const learner = { learnerId: 'soak', sessionId: 's', courseId: 'c1', labId: 'lab-1', level: 'first-year', memory: { kind: 'session', sharing: 'private' } };
+const learner = { learnerId: 'soak', role: 'student', sessionId: 's' };
+const headers = { 'content-type': 'application/json', authorization: 'Bearer soak-token' };
 
-/** The request mix: answers, evidence, malformed bodies and unknown routes. */
+/** The request mix: answers, evidence, malformed bodies, callers nobody knows and unknown routes. */
 function requestFor(i: number): [string, RequestInit] {
-  const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  switch (i % 5) {
+  const json = (body: unknown): RequestInit => ({ method: 'POST', headers, body: JSON.stringify(body) });
+  switch (i % 6) {
     case 0:
     case 1:
-      return ['/v0/assist', json({ contractVersion: CONTRACT_VERSION, learner, question: `Why does loop ${i} never end?` })];
+      return ['/v0/assist', json({ contractVersion: CONTRACT_VERSION, learner, place: PLACE, lockedRoutes: [], question: `Why does loop ${i} never end?` })];
     case 2:
-      return ['/v0/evidence', json({ contractVersion: CONTRACT_VERSION, type: 'lab-opened', learnerId: 'soak', sessionId: 's', courseId: 'c1', observedAt: '2026-10-15T08:59:00Z', source: 'soak', confidence: 1, retention: 'session' })];
+      return ['/v0/evidence', json({ contractVersion: CONTRACT_VERSION, type: 'assistance-rated', helped: true, learnerId: 'soak', sessionId: 's', place: PLACE, observedAt: '2026-10-15T08:59:00Z', retention: 'session' })];
     case 3:
-      return ['/v0/assist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"not json' }];
+      return ['/v0/assist', { method: 'POST', headers, body: '{"not json' }];
+    case 4:
+      return ['/v0/assist', { method: 'POST', headers: { authorization: 'Bearer unknown' } }];
     default:
       return ['/nowhere', { method: 'GET' }];
   }

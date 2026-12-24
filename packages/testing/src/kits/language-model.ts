@@ -1,6 +1,6 @@
 import { ASSISTANCE_DEPTHS, PortError, type CompletionRequest, type LanguageModel } from '@tutors-ai/core';
 import { describe, expect, it } from 'vitest';
-import { aMaterial, FIRST_YEAR } from '../builders/index.ts';
+import { aBound, aMaterial } from '../builders/index.ts';
 
 export interface LanguageModelSubject {
   /** A model that is up and answering. */
@@ -18,13 +18,7 @@ export function aCompletionRequest(overrides: Partial<CompletionRequest> = {}): 
   return {
     question: 'Why does my loop never end?',
     material: [aMaterial('m1', { text: 'A while loop ends when its condition becomes false.' }), aMaterial('m2')],
-    bound: {
-      policyId: FIRST_YEAR.id,
-      policyVersion: FIRST_YEAR.version,
-      maxDepth: 'hint',
-      maxResponseChars: 600,
-      memory: FIRST_YEAR.memory,
-    },
+    bound: aBound(),
     memory: [],
     timeoutMs: 30_000,
     ...overrides,

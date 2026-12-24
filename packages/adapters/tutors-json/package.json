@@ -1,10 +1,10 @@
 {
-  "name": "@tutors-ai/adapter-course-content",
+  "name": "@tutors-ai/adapter-tutors-json",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "CourseContent adapter over a Tutors course export: chunking and lexical ranking.",
+  "description": "CourseContent and CoursePolicySource over a course's published tutors.json: what a course says and what it allows, read the same way everywhere.",
   "exports": {
     ".": "./src/index.ts"
   },
@@ -12,6 +12,7 @@
     "@tutors-ai/core": "workspace:*"
   },
   "devDependencies": {
+    "@tutors-ai/contract": "workspace:*",
     "@tutors-ai/testing": "workspace:*"
   }
 }

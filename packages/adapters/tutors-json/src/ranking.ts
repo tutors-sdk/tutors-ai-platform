@@ -12,13 +12,20 @@ export function tokens(text: string): string[] {
     .filter((t) => t.length > 1 && !STOP.has(t));
 }
 
+/** A course's material is read far more often than it changes, so its words are found once. */
+const known = new WeakMap<Material, string[]>();
+function wordsOf(m: Material): string[] {
+  const words = known.get(m) ?? tokens(`${m.title} ${m.title} ${m.text}`);
+  known.set(m, words);
+  return words;
+}
+
 /**
- * BM25 over the candidate set. Deliberately lexical and dependency-free for
- * phase 1; an embedding ranker is a later adapter change behind the same port.
+ * BM25 over the candidate set. Deliberately lexical and dependency-free; an embedding ranker is a later adapter change behind the same port.
  */
 export function rank(candidates: readonly Material[], query: string): Material[] {
   const q = [...new Set(tokens(query))];
-  const docs = candidates.map((m) => tokens(`${m.title} ${m.title} ${m.text}`));
+  const docs = candidates.map(wordsOf);
   const avg = docs.reduce((sum, d) => sum + d.length, 0) / Math.max(1, docs.length);
   const df = new Map(q.map((t) => [t, docs.filter((d) => d.includes(t)).length]));
   const k1 = 1.2;

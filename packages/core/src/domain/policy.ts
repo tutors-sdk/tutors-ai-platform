@@ -3,7 +3,7 @@ import type { ToolPolicy } from './tools.ts';
 
 /**
  * The versioned rule set that bounds what the assistant may say and remember
- * at one capability level. Policies are data owned by the contract package;
+ * at one capability level: the ceiling a course's own policy narrows. Policies are data owned by the contract package;
  * the platform applies them and never defines them.
  */
 export interface PedagogicalPolicy {
@@ -20,13 +20,4 @@ export interface PedagogicalPolicy {
   readonly maxMaterial: number;
   /** The tools an exchange at this level may use; none when absent (docs/adr/0008). */
   readonly tools?: ToolPolicy;
-}
-
-/** The bound applied to one exchange, derived from a policy and a learner context. */
-export interface AssistanceBound {
-  readonly policyId: string;
-  readonly policyVersion: string;
-  readonly maxDepth: AssistanceDepth;
-  readonly maxResponseChars: number;
-  readonly memory: MemoryScope;
 }

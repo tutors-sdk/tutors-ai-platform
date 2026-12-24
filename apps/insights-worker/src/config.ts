@@ -3,8 +3,7 @@ import { DEFAULT_INSIGHT_THRESHOLDS, type InsightThresholds } from '@tutors-ai/c
 export interface Config {
   readonly pgUrl: string;
   readonly pgSchema: string;
-  /** Course exports; every course found there is analysed unless COURSE_IDS narrows it. */
-  readonly courseExportDir: string;
+  /** Every course with evidence is analysed unless COURSE_IDS narrows it. */
   readonly courseIds: readonly string[] | undefined;
   readonly thresholds: InsightThresholds;
   readonly otelEndpoint: string | undefined;
@@ -28,8 +27,6 @@ function share(env: Env, key: string, fallback: number): number {
 export function readConfig(env: Env): Config {
   const pgUrl = env['PG_URL']?.trim() ?? '';
   if (pgUrl === '') throw new ConfigError('PG_URL is required');
-  const courseExportDir = env['COURSE_EXPORT_DIR']?.trim() ?? '';
-  if (courseExportDir === '') throw new ConfigError('COURSE_EXPORT_DIR is required');
   const ids = env['COURSE_IDS']?.split(',').map((s) => s.trim()).filter((s) => s !== '');
   const rawMin = env['INSIGHTS_MIN_COHORT']?.trim();
   const minCohort = rawMin === undefined || rawMin === '' ? DEFAULT_INSIGHT_THRESHOLDS.minCohort : Number(rawMin);
@@ -40,13 +37,14 @@ export function readConfig(env: Env): Config {
   return {
     pgUrl,
     pgSchema: env['PG_SCHEMA']?.trim() || 'public',
-    courseExportDir,
     courseIds: ids === undefined || ids.length === 0 ? undefined : ids,
     thresholds: {
       minCohort,
-      stallShare: share(env, 'INSIGHTS_STALL_SHARE', d.stallShare),
-      helpShare: share(env, 'INSIGHTS_HELP_SHARE', d.helpShare),
-      completionShare: share(env, 'INSIGHTS_COMPLETION_SHARE', d.completionShare),
+      labShare: share(env, 'INSIGHTS_LAB_SHARE', d.labShare),
+      stepShare: share(env, 'INSIGHTS_STEP_SHARE', d.stepShare),
+      gapShare: share(env, 'INSIGHTS_GAP_SHARE', d.gapShare),
+      unhelpfulShare: share(env, 'INSIGHTS_UNHELPFUL_SHARE', d.unhelpfulShare),
+      discardShare: share(env, 'INSIGHTS_DISCARD_SHARE', d.discardShare),
       explanationShare: share(env, 'INSIGHTS_EXPLANATION_SHARE', d.explanationShare),
     },
     otelEndpoint: otel === undefined || otel === '' ? undefined : otel,

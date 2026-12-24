@@ -1,5 +1,6 @@
-# The inference API (apps/inference-api). ClusterIP only: authentication is deferred (ADR 0005),
-# so nothing outside the namespace may reach it and there is no Route or Ingress. CI enforces both.
+# The inference API (apps/inference-api). ClusterIP only, with no Route or Ingress, which CI
+# enforces. Every caller needs a host token (ADR 0011); an overlay admits a host's pods with a
+# network policy of its own.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -48,8 +49,15 @@ spec:
                 secretKeyRef:
                   name: postgres-app
                   key: url
-            - name: COURSE_EXPORT_DIR
-              value: /course-exports
+            # Who may call, as digests of their tokens (ADR 0011). The API does not start without it.
+            - name: HOST_TOKENS
+              valueFrom:
+                secretKeyRef:
+                  name: host-tokens
+                  key: HOST_TOKENS
+            # Courses come from the volume, because the API's egress does not reach the web.
+            - name: COURSE_DIR
+              value: /courses
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: http://otel-collector:4318
             - name: EVIDENCE_SOURCE
@@ -91,13 +99,13 @@ spec:
             capabilities:
               drop: [ALL]
           volumeMounts:
-            - name: course-exports
-              mountPath: /course-exports
+            - name: courses
+              mountPath: /courses
               readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: course-exports
+        - name: courses
           persistentVolumeClaim:
             claimName: course-exports
             readOnly: true
