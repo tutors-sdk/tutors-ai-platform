@@ -8,7 +8,7 @@ import { ContractPolicyProvider } from '@tutors-ai/contract';
 import { ApplyRetentionService, AssistStudentService, RecordEvidenceService, type EvaluationReport } from '@tutors-ai/core';
 import { aCoursePolicy, aMaterial, FakeIdentity, FakeLanguageModel, FixedClock, InMemoryCourseContent, InMemoryCoursePolicies, InMemoryEvidenceStore, InMemoryInsightStore, InMemoryLearnerMemory } from '@tutors-ai/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { run } from '../src/index.ts';
+import { run } from '../src/cli.ts';
 
 const TOKEN = 'evaluation-token';
 const PLACE = { courseId: 'c1', route: '/lab/c1/topic-1/lab-1' };
@@ -87,6 +87,7 @@ describe('evaluation harness', () => {
     expect(await run([], { log: (l) => log.push(l) })).toBe(2);
     expect(await run(['--api', api, '--golden', 'x'], { log: (l) => log.push(l) })).toBe(2);
     expect(await run(['--api', api, '--token-file', 't', '--golden', 'x', '--max-latency-ms', 'soon'], { log: (l) => log.push(l) })).toBe(2);
+    expect(await run(['--help'], { log: (l) => log.push(l) })).toBe(0);
     expect(await run(['--nope'], { log: (l) => log.push(l) })).toBe(2);
     expect(log.every((l) => l.includes('Usage: tutors-ai-eval'))).toBe(true);
   });

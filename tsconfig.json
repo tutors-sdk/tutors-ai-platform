@@ -3,6 +3,6 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["packages/**/*.ts", "apps/**/*.ts", "scripts/**/*.ts", "*.ts"],
-  "exclude": ["**/node_modules", "**/dist", "**/.stryker-tmp"]
+  "include": ["packages/**/*.ts", "apps/**/*.ts", "examples/**/*.ts", "scripts/**/*.ts", "*.ts"],
+  "exclude": ["**/node_modules", "**/dist", "**/.stryker-tmp", "**/out", "scripts/test/fixtures/boundaries"]
 }

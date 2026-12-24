@@ -18,7 +18,7 @@ evaluation, infrastructure and operations.
 - No AI concern crosses into the monorepo beyond one client adapter and one feature flag per capability.
 - No pedagogy crosses into the platform core; policies arrive as versioned data.
 - The platform core is framework-free TypeScript. Dependency direction is enforced by
-  `scripts/check-boundaries.mjs`, which fails the build when `core` imports anything outside itself.
+  `scripts/check-boundaries.ts`, which fails the build when `core` imports anything outside itself.
 
 ## Consequences
 

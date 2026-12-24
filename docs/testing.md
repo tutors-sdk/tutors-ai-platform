@@ -20,7 +20,9 @@ workspace, Vitest and a hexagonal design. Resilience behaviour itself is in
 
 | Tier | Location | Command | Where CI runs it | Signal that it can fail |
 | --- | --- | --- | --- | --- |
-| Static analysis | `scripts/check-*.ts`, `scripts/check-boundaries.mjs`, ESLint | `pnpm lint`, `pnpm lint:suite-health`, `pnpm lint:determinism` | PR and push (`check`) | Each lint runs against negative and compliant fixtures in `scripts/test/` |
+| Install | `scripts/check-install.ts`, `examples/` | `pnpm install:check` | PR and push (`install`), on Node 22 and 26 | The packed packages in an empty folder: type-checked, run, and bundled for a browser |
+| Planted mistakes | `scripts/planted-mistakes.ts` | `pnpm planted` | PR and push (`planted`) | Ten mistakes, each caught by the gate named for it ([record](planted-mistakes.md)) |
+| Static analysis | `scripts/check-*.ts`, `scripts/check-boundaries.ts`, ESLint | `pnpm lint`, `pnpm lint:suite-health`, `pnpm lint:determinism` | PR and push (`check`) | Each lint runs against negative and compliant fixtures in `scripts/test/` |
 | Specification (EARS) | `packages/core/spec/`, `packages/adapters/*/spec/` | `pnpm ears` | `check` | A requirement no test names or no fault cites fails the gate |
 | Unit and use case | `packages/*/test/`, `apps/*/test/` | `pnpm test --project unit` | `check` | Mutation floors |
 | Port contracts | `packages/testing/src/kits/` | inside the unit run | `check` | A fake or adapter that breaks a requirement fails its kit |

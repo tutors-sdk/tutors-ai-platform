@@ -87,6 +87,7 @@ jobs:
           name: nightly-mutation-report
           path: |
             packages/core/reports/mutation/
+            packages/client/reports/mutation/
             packages/adapters/resilience/reports/mutation/
             packages/adapters/ollama/reports/mutation/
             packages/adapters/mcp/reports/mutation/

@@ -1,6 +1,6 @@
 {
   "name": "@tutors-ai/evaluation",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -12,7 +12,7 @@
     "tutors-ai-eval": "./dist/cli.mjs"
   },
   "scripts": {
-    "build": "esbuild src/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/cli.mjs",
+    "build": "esbuild src/bin.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/cli.mjs",
     "eval": "pnpm -s build && node dist/cli.mjs"
   },
   "dependencies": {

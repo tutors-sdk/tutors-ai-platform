@@ -33,12 +33,19 @@ export interface Services extends Platform {
 }
 
 class HttpError extends Error {
+  readonly status: number;
+  readonly body: Record<string, unknown>;
+  readonly headers: Readonly<Record<string, string>>;
+
   constructor(
-    readonly status: number,
-    readonly body: Record<string, unknown>,
-    readonly headers: Readonly<Record<string, string>> = {},
+    status: number,
+    body: Record<string, unknown>,
+    headers: Readonly<Record<string, string>> = {},
   ) {
     super(String(body['error']));
+    this.status = status;
+    this.body = body;
+    this.headers = headers;
   }
 }
 

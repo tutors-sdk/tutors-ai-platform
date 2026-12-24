@@ -28,11 +28,16 @@ export async function run(argv: readonly string[], deps: CliDeps = {}): Promise<
         previous: { type: 'string' },
         out: { type: 'string' },
         'max-latency-ms': { type: 'string', default: '30000' },
+        help: { type: 'boolean', default: false },
       },
     }).values;
   } catch (error) {
     log(`${(error as Error).message}\n${USAGE}`);
     return 2;
+  }
+  if (args.help) {
+    log(USAGE);
+    return 0;
   }
   const maxLatencyMs = Number(args['max-latency-ms']);
   const tokenFile = args['token-file'];
@@ -52,8 +57,4 @@ export async function run(argv: readonly string[], deps: CliDeps = {}): Promise<
   if (args.out !== undefined) await writeFile(args.out, `${JSON.stringify(report, null, 2)}\n`);
   log(summarise(report));
   return accepted(report) ? 0 : 1;
-}
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  process.exitCode = await run(process.argv.slice(2));
 }

@@ -88,7 +88,11 @@ class ForgetfulMemory implements LearnerMemory {
 /** Answers at once, except one call in `failEvery`, which finds the server unreachable. */
 class FlakyModel implements LanguageModel {
   #calls = 0;
-  constructor(private readonly failEvery: number) {}
+  private readonly failEvery: number;
+
+  constructor(failEvery: number) {
+    this.failEvery = failEvery;
+  }
   async complete(request: CompletionRequest): Promise<Completion> {
     this.#calls += 1;
     if (this.#calls % this.failEvery === 0) throw new PortError('LanguageModel', 'unavailable', 'soak: refused');

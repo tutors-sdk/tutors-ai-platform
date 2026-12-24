@@ -35,8 +35,11 @@ function defined<T extends object>(value: T): { [K in keyof T]: Exclude<T[K], un
 }
 
 export class ContractViolation extends Error {
-  constructor(readonly issues: readonly { readonly path: string; readonly message: string }[]) {
+  readonly issues: readonly { readonly path: string; readonly message: string }[];
+
+  constructor(issues: readonly { readonly path: string; readonly message: string }[]) {
     super(`does not satisfy @tutors-ai/contract ${CONTRACT_VERSION}: ${issues.map((i) => `${i.path} ${i.message}`).join('; ')}`);
+    this.issues = issues;
     this.name = 'ContractViolation';
   }
 }

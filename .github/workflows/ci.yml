@@ -38,9 +38,43 @@ jobs:
         env:
           RATCHET_BASE_REF: HEAD^1
       - run: pnpm ears
+      - run: pnpm licences
+      # The tags, so a surface that differs from the one released under this version fails.
+      - run: git fetch --tags --depth=1 origin
+      - run: pnpm api:check
       # Unit tests include the model-based properties (100 runs each), the Ollama fault catalogue
       # and its self-test, and the lints' negative fixtures.
       - run: pnpm test --project unit
+
+  install:
+    name: Install the packages (Node ${{ matrix.node }}, a browser bundle)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install:check
+
+  planted:
+    name: Planted mistakes (each must be caught)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm planted
 
   soak:
     name: Heap soak (10,000 requests, planted leak must be caught)
@@ -261,7 +295,7 @@ jobs:
     name: ci-success
     runs-on: ubuntu-latest
     if: always()
-    needs: [check, soak, mutation, integration, image, compose, infra]
+    needs: [check, install, planted, soak, mutation, integration, image, compose, infra]
     steps:
       - name: Every job succeeded
         env:

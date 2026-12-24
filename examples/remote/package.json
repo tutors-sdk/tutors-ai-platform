@@ -1,0 +1,17 @@
+{
+  "name": "@tutors-ai/example-remote",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "A host's server asking a running platform, with the published fake standing in when there is none.",
+  "scripts": {
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@tutors-ai/client": "workspace:*",
+    "@tutors-ai/contract": "workspace:*",
+    "@tutors-ai/core": "workspace:*",
+    "@tutors-ai/testing": "workspace:*"
+  }
+}

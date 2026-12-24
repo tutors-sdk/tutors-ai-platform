@@ -15,7 +15,7 @@ type Env = Readonly<Record<string, string | undefined>>;
  * stops the run rather than falling back to a default, so a typo in a replay
  * command cannot pass by silently testing something else.
  */
-export function propertySettings(env: Env = process.env): PropertySettings {
+export function propertySettings(env: Env): PropertySettings {
   const runs = env['FC_NUM_RUNS']?.trim();
   const seed = env['FC_SEED']?.trim();
   const path = env['FC_PATH']?.trim();
@@ -34,9 +34,16 @@ export function propertySettings(env: Env = process.env): PropertySettings {
   return settings;
 }
 
+let settings: PropertySettings = { numRuns: 100 };
+
+/** Sets how the two assertions below run. A test runner's setup file calls it; nothing here reads the environment. */
+export function configureProperties(next: PropertySettings): void {
+  settings = next;
+}
+
 /** Asserts a property under the run's settings; a failure prints the seed and path to replay it. */
 export async function assertProperty<T>(property: fc.IRawProperty<T>): Promise<void> {
-  const details = await fc.check(property, propertySettings());
+  const details = await fc.check(property, settings);
   expect(details.failed, fc.defaultReportMessage(details)).toBe(false);
 }
 
@@ -46,7 +53,6 @@ export async function assertProperty<T>(property: fc.IRawProperty<T>): Promise<v
  * at least 200 runs whatever FC_NUM_RUNS says.
  */
 export async function expectCounterexample<T>(property: fc.IRawProperty<T>): Promise<void> {
-  const settings = propertySettings();
   const { seed: _seed, path: _path, ...rest } = settings;
   const details = await fc.check(property, { ...rest, numRuns: Math.max(rest.numRuns, 200) });
   expect(details.failed, `expected a counterexample against a known-bad implementation, but ${details.numRuns} runs passed`).toBe(true);

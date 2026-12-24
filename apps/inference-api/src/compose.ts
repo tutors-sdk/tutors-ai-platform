@@ -91,7 +91,7 @@ export async function compose(config: Config): Promise<Composed> {
       policies: new ContractPolicyProvider(),
       courses,
       content: courses,
-      model: new ResilientLanguageModel(new OllamaLanguageModel(config.ollama), config.modelResilience, { observe: (e) => logResilience(e) }),
+      model: new ResilientLanguageModel(new OllamaLanguageModel({ ...config.ollama, fetch }), config.modelResilience, { observe: (e) => logResilience(e) }),
       memory,
       evidence,
       clock,

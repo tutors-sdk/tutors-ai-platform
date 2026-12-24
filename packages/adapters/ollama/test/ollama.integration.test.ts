@@ -26,7 +26,7 @@ const name = process.env.OLLAMA_MODEL;
 const digest = process.env.OLLAMA_DIGEST;
 const enabled = url !== undefined && name !== undefined && digest !== undefined;
 
-const model = () => new OllamaLanguageModel({ baseUrl: url ?? '', model: name ?? '', digest: digest ?? '' });
+const model = () => new OllamaLanguageModel({ baseUrl: url ?? '', model: name ?? '', digest: digest ?? '', fetch });
 
 /** Delays every request so the adapter's timeout can be exercised against a real server. */
 const delayedFetch: typeof fetch = (input, init) =>
@@ -41,7 +41,7 @@ const delayedFetch: typeof fetch = (input, init) =>
 if (enabled) {
   languageModelContract(`OllamaLanguageModel (${name})`, {
     working: model,
-    unreachable: () => new OllamaLanguageModel({ baseUrl: 'http://127.0.0.1:1', model: name, digest }),
+    unreachable: () => new OllamaLanguageModel({ baseUrl: 'http://127.0.0.1:1', model: name, digest, fetch }),
     slow: () => new OllamaLanguageModel({ baseUrl: url, model: name, digest, fetch: delayedFetch }),
     slowerThanMs: 2_000,
     testTimeoutMs: 120_000,

@@ -5,3 +5,4 @@ coverage/
 reports/
 *.log
 .env
+out/
